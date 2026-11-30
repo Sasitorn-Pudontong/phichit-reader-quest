@@ -1,0 +1,2473 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ไขปริศนาพิจิตร พิชิตภารกิจนักอ่าน</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Mali & Prompt สำหรับภาษาไทยที่อ่านง่ายและน่ารักสำหรับเด็ก -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        :root {
+            --font-display: 'Mali', cursive, sans-serif;
+            --font-body: 'Prompt', sans-serif;
+        }
+        body {
+            font-family: var(--font-body);
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            user-select: none;
+            background: linear-gradient(135deg, #38bdf8 0%, #34d399 100%);
+        }
+        h1, h2, h3, .font-display {
+            font-family: var(--font-display);
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        /* ปุ่มสไตล์เกม 3D น่ารัก มีมิติ */
+        .btn-game {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.22);
+        }
+        .btn-game:hover:not(:disabled) {
+            transform: translateY(-2px);
+            filter: brightness(1.05);
+        }
+        .btn-game:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22);
+        }
+        .btn-game:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        /* ป้ายลอยบนแผนที่ 3D */
+        .stage-pin {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+            z-index: 15;
+        }
+        .stage-pin:hover {
+            transform: translate(-50%, -110%) scale(1.08);
+            z-index: 25;
+        }
+        @keyframes floatBob {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-bob {
+            animation: floatBob 2.4s ease-in-out infinite;
+        }
+        @keyframes popScale {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popScale 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+        /* Custom Scrollbar สำหรับหน้าต่างภารกิจ */
+        .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #fef3c7;
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #f59e0b;
+            border-radius: 999px;
+        }
+
+        /* การตั้งค่าสำหรับการพิมพ์เกียรติบัตร */
+        @media print {
+            body * {
+                visibility: hidden !important;
+            }
+            #certificate-print-area, #certificate-print-area * {
+                visibility: visible !important;
+            }
+            #certificate-print-area {
+                position: fixed !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 20px !important;
+                box-shadow: none !important;
+                border-width: 8px !important;
+                background: #fffdf5 !important;
+                z-index: 99999 !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- พื้นที่แสดงผลโลก 3 มิติ -->
+    <div id="canvas-container"></div>
+
+    <!-- เลเยอร์ป้ายชื่อด่านบนโลก 3 มิติ (อัปเดตตำแหน่งตามกล้องอัตโนมัติ) -->
+    <div id="pins-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+    <!-- ===================================================================== -->
+    <!-- 1. หน้าเริ่มต้นเกม (START SCREEN) -->
+    <!-- ===================================================================== -->
+    <div id="start-screen" class="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-gradient-to-b from-sky-400/85 via-emerald-400/80 to-amber-200/85 backdrop-blur-sm overflow-y-auto">
+        <div class="max-w-3xl w-full bg-white/95 rounded-3xl shadow-2xl border-4 border-amber-400 p-5 sm:p-8 my-auto relative overflow-hidden">
+            <!-- แถบตกแต่งมุม -->
+            <div class="absolute -top-10 -left-10 w-32 h-32 bg-amber-300/40 rounded-full blur-xl"></div>
+            <div class="absolute -bottom-10 -right-10 w-36 h-36 bg-emerald-300/40 rounded-full blur-xl"></div>
+
+            <div class="relative z-10 text-center">
+                <span class="inline-block bg-amber-100 text-amber-800 border-2 border-amber-300 px-4 py-1 rounded-full text-xs sm:text-sm font-semibold mb-2 shadow-sm">
+                    🌟 เกมผจญภัยส่งเสริมการอ่าน ชั้นประถมศึกษาปีที่ ๔–๖ 🌟
+                </span>
+                <h1 class="text-3xl sm:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-amber-600 via-orange-600 to-emerald-700 drop-shadow-sm leading-tight py-1">
+                    ไขปริศนาพิจิตร<br class="sm:hidden"> พิชิตภารกิจนักอ่าน
+                </h1>
+                <p class="mt-2 text-base sm:text-xl font-display font-bold text-emerald-700 bg-emerald-50 inline-block px-5 py-1.5 rounded-2xl border-2 border-emerald-200">
+                    “อ่านให้รู้ คิดให้เป็น ไขปริศนา ปลดล็อกเมืองพิจิตร”
+                </p>
+
+                <!-- ส่วนตัวละครชาละวันต้อนรับ + ตั้งค่าผู้เล่น -->
+                <div class="mt-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center text-left">
+                    <!-- ฝั่งซ้าย: ชาละวันมาสคอต -->
+                    <div class="md:col-span-5 flex flex-col items-center bg-gradient-to-b from-teal-50 to-emerald-100 p-4 rounded-3xl border-2 border-emerald-300 shadow-inner">
+                        <div id="start-mascot-svg" class="w-36 h-36 sm:w-44 sm:h-44 animate-bob"></div>
+                        <div class="mt-2 bg-white p-3 rounded-2xl border-2 border-emerald-300 shadow-sm text-center relative">
+                            <p class="text-xs sm:text-sm text-emerald-900 font-medium leading-relaxed">
+                                “สวัสดีจ้า! ข้าชื่อ <strong class="text-emerald-700">ชาละวัน</strong> พี่จระเข้นักอ่าน พร้อมจะพาเธอไปตะลุย ๘ ด่านมหัศจรรย์แห่งเมืองพิจิตรแล้ว!”
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- ฝั่งขวา: กรอกชื่อและเลือกตัวละคร -->
+                    <div class="md:col-span-7 space-y-4 bg-amber-50/70 p-4 sm:p-5 rounded-3xl border-2 border-amber-200">
+                        <div>
+                            <label for="player-name-input" class="block text-sm sm:text-base font-bold text-slate-700 mb-1.5">
+                                ✏️ กรอกชื่อเล่นของนักผจญภัย
+                            </label>
+                            <input type="text" id="player-name-input" maxlength="25" placeholder="เช่น น้องต้นกล้า, น้องใบบัว..."
+                                class="w-full px-4 py-3 text-base sm:text-lg rounded-2xl border-2 border-amber-300 focus:border-orange-500 focus:outline-none bg-white shadow-inner font-medium text-slate-800">
+                            <p id="name-error-msg" class="text-red-600 text-xs mt-1 hidden font-medium">⚠️ กรุณาพิมพ์ชื่อเล่นก่อนเริ่มภารกิจนะจ๊ะ</p>
+                        </div>
+
+                        <div>
+                            <span class="block text-sm sm:text-base font-bold text-slate-700 mb-2">
+                                🧭 เลือกตัวละครนักสำรวจ
+                            </span>
+                            <div class="grid grid-cols-2 gap-3">
+                                <button type="button" id="select-boy-btn" onclick="selectAvatar('boy')"
+                                    class="avatar-choice-btn flex flex-col items-center p-3 rounded-2xl border-3 border-sky-500 bg-sky-100 shadow-md transition-all">
+                                    <div class="w-16 h-16 flex items-center justify-center">
+                                        <!-- SVG นักสำรวจชาย -->
+                                        <svg viewBox="0 0 100 100" class="w-16 h-16">
+                                            <circle cx="50" cy="55" r="24" fill="#fde68a"/>
+                                            <path d="M22 42 Q50 18 78 42 Z" fill="#d97706"/>
+                                            <ellipse cx="50" cy="42" rx="34" ry="7" fill="#b45309"/>
+                                            <circle cx="42" cy="54" r="3.5" fill="#1e293b"/>
+                                            <circle cx="58" cy="54" r="3.5" fill="#1e293b"/>
+                                            <path d="M44 64 Q50 70 56 64" stroke="#b91c1c" stroke-width="3" fill="none" stroke-linecap="round"/>
+                                            <rect x="34" y="77" width="32" height="20" rx="8" fill="#0284c7"/>
+                                        </svg>
+                                    </div>
+                                    <span class="font-bold text-sky-900 text-sm sm:text-base mt-1">นักสำรวจชาย</span>
+                                </button>
+
+                                <button type="button" id="select-girl-btn" onclick="selectAvatar('girl')"
+                                    class="avatar-choice-btn flex flex-col items-center p-3 rounded-2xl border-2 border-slate-200 bg-white hover:bg-pink-50 transition-all">
+                                    <div class="w-16 h-16 flex items-center justify-center">
+                                        <!-- SVG นักสำรวจหญิง -->
+                                        <svg viewBox="0 0 100 100" class="w-16 h-16">
+                                            <circle cx="26" cy="56" r="10" fill="#78350f"/>
+                                            <circle cx="74" cy="56" r="10" fill="#78350f"/>
+                                            <circle cx="50" cy="55" r="24" fill="#fde68a"/>
+                                            <path d="M22 42 Q50 18 78 42 Z" fill="#f59e0b"/>
+                                            <ellipse cx="50" cy="42" rx="34" ry="7" fill="#d97706"/>
+                                            <circle cx="42" cy="54" r="3.5" fill="#1e293b"/>
+                                            <circle cx="58" cy="54" r="3.5" fill="#1e293b"/>
+                                            <circle cx="36" cy="60" r="3" fill="#fda4af"/>
+                                            <circle cx="64" cy="60" r="3" fill="#fda4af"/>
+                                            <path d="M44 64 Q50 70 56 64" stroke="#be185d" stroke-width="3" fill="none" stroke-linecap="round"/>
+                                            <rect x="34" y="77" width="32" height="20" rx="8" fill="#ec4899"/>
+                                        </svg>
+                                    </div>
+                                    <span class="font-bold text-pink-900 text-sm sm:text-base mt-1">นักสำรวจหญิง</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- ปุ่มเริ่มเกม & วิธีเล่น -->
+                        <div class="pt-2 flex flex-col sm:flex-row gap-3">
+                            <button type="button" onclick="startGame()"
+                                class="btn-game flex-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-display font-bold text-lg sm:text-xl py-3.5 px-6 rounded-2xl border-2 border-amber-200 flex items-center justify-center gap-2">
+                                <span>🚀 เริ่มภารกิจ</span>
+                            </button>
+                            <button type="button" onclick="toggleHowToModal(true)"
+                                class="btn-game bg-sky-500 text-white font-display font-bold text-base sm:text-lg py-3.5 px-5 rounded-2xl border-2 border-sky-200 flex items-center justify-center gap-2">
+                                <span>📖 วิธีการเล่น</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- เครดิตผู้พัฒนานวัตกรรม -->
+                <div class="mt-5 pt-3 border-t border-amber-200/80 text-xs sm:text-sm text-slate-600 flex flex-col sm:flex-row items-center justify-between gap-1">
+                    <span>🏫 <strong>ผู้พัฒนานวัตกรรม:</strong> นางสาวศศิธร ภูดอนตอง ครู โรงเรียนบ้านหนองพระ</span>
+                    <span class="text-emerald-700 font-semibold">จังหวัดพิจิตร</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 2. หน้าต่างวิธีการเล่น (HOW TO PLAY MODAL) -->
+    <!-- ===================================================================== -->
+    <div id="howto-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm">
+        <div class="max-w-xl w-full bg-white rounded-3xl border-4 border-sky-400 shadow-2xl p-6 animate-pop">
+            <div class="flex items-center justify-between border-b-2 border-sky-100 pb-3">
+                <h2 class="text-2xl font-bold text-sky-700 flex items-center gap-2">📖 วิธีการเล่นเกม</h2>
+                <button onclick="toggleHowToModal(false)" class="w-10 h-10 rounded-full bg-red-100 text-red-600 font-bold text-xl hover:bg-red-200">✕</button>
+            </div>
+            <div class="mt-4 space-y-3 text-sm sm:text-base text-slate-700">
+                <div class="flex items-start gap-3 bg-amber-50 p-3 rounded-2xl border border-amber-200">
+                    <span class="text-2xl">🗺️</span>
+                    <div><strong>๑. สำรวจแผนที่ ๓ มิติ:</strong> ลากนิ้วหรือเมาส์เพื่อหมุนดูเมืองพิจิตร ซูมเข้า-ออกได้ และกดเลือกด่านที่ปลดล็อกแล้ว</div>
+                </div>
+                <div class="flex items-start gap-3 bg-emerald-50 p-3 rounded-2xl border border-emerald-200">
+                    <span class="text-2xl">📚</span>
+                    <div><strong>๒. อ่านเรื่องราวน่ารู้:</strong> ศึกษาบทอ่าน ตารางข้อมูล และสถานการณ์สำคัญของเมืองพิจิตรในแต่ละด่าน</div>
+                </div>
+                <div class="flex items-start gap-3 bg-sky-50 p-3 rounded-2xl border border-sky-200">
+                    <span class="text-2xl">🔑</span>
+                    <div><strong>๓. ตอบคำถามรับกุญแจทองคำ:</strong> ตอบคำถาม ๓ ข้อ ให้ถูกอย่างน้อย <strong>๒ ใน ๓ ข้อ</strong> เพื่อรับกุญแจทองคำ ๑ ดอก และปลดล็อกด่านถัดไป</div>
+                </div>
+                <div class="flex items-start gap-3 bg-purple-50 p-3 rounded-2xl border border-purple-200">
+                    <span class="text-2xl">🏆</span>
+                    <div><strong>๔. สะสมครบ ๘ ดอก:</strong> พิชิตครบทั้ง ๘ ด่าน รับถ้วยรางวัลและพิมพ์ <strong>เกียรติบัตรนักอ่านผู้พิชิตเมืองพิจิตร</strong> ได้ทันที!</div>
+                </div>
+            </div>
+            <div class="mt-5 text-center">
+                <button onclick="toggleHowToModal(false)" class="btn-game bg-sky-500 text-white font-display font-bold px-8 py-3 rounded-2xl text-lg">
+                    เข้าใจแล้ว ลุยเลย!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 3. แถบควบคุมบนหน้าจอแผนที่ 3D (HUD OVERLAY) -->
+    <!-- ===================================================================== -->
+    <div id="game-hud" class="fixed inset-x-0 top-0 z-20 p-2 sm:p-4 pointer-events-none hidden">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <!-- ข้อมูลผู้เล่นและกุญแจ -->
+            <div class="pointer-events-auto flex items-center gap-2 sm:gap-3 bg-white/95 backdrop-blur-md px-3 sm:px-4 py-2 rounded-2xl border-2 border-amber-400 shadow-lg">
+                <div id="hud-avatar-icon" class="w-10 h-10 rounded-full bg-amber-100 border-2 border-amber-400 flex items-center justify-center text-xl">🧭</div>
+                <div>
+                    <div class="text-xs text-slate-500 font-medium">นักผจญภัย</div>
+                    <div id="hud-player-name" class="font-bold text-slate-800 text-sm sm:text-base leading-tight">ผู้กล้าพิจิตร</div>
+                </div>
+                <div class="h-8 w-0.5 bg-slate-200 mx-1"></div>
+                <div class="flex items-center gap-1.5 bg-amber-100 px-3 py-1 rounded-xl border border-amber-300">
+                    <span class="text-lg">🔑</span>
+                    <span id="hud-keys-count" class="font-display font-bold text-amber-800 text-base sm:text-lg">๐/๘</span>
+                </div>
+                <div class="hidden sm:flex items-center gap-1.5 bg-emerald-100 px-3 py-1 rounded-xl border border-emerald-300">
+                    <span class="text-lg">⭐</span>
+                    <span id="hud-score-count" class="font-display font-bold text-emerald-800 text-base sm:text-lg">๐ คะแนน</span>
+                </div>
+            </div>
+
+            <!-- ปุ่มเครื่องมือด้านขวา -->
+            <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+                <button id="hud-cert-btn" onclick="openSummaryScreen()" class="hidden btn-game bg-gradient-to-r from-amber-500 to-yellow-500 text-white font-bold px-3 sm:px-4 py-2 rounded-2xl border-2 border-yellow-200 text-xs sm:text-sm flex items-center gap-1 shadow-lg">
+                    <span>🏆 ดูเกียรติบัตร</span>
+                </button>
+                <button onclick="resetCameraView()" title="รีเซ็ตมุมกล้อง" class="btn-game bg-white/95 text-slate-700 font-bold px-3 py-2 rounded-2xl border-2 border-slate-200 text-xs sm:text-sm shadow">
+                    🎥 มุมมองหลัก
+                </button>
+                <button onclick="toggleHowToModal(true)" title="วิธีการเล่น" class="btn-game bg-sky-500 text-white font-bold px-3 py-2 rounded-2xl border-2 border-sky-300 text-xs sm:text-sm shadow">
+                    📖 วิธีเล่น
+                </button>
+                <button id="sound-toggle-btn" onclick="toggleSound()" title="เปิด/ปิดเสียง" class="btn-game bg-emerald-500 text-white font-bold px-3 py-2 rounded-2xl border-2 border-emerald-300 text-xs sm:text-sm shadow">
+                    🔊 เสียง: เปิด
+                </button>
+                <button onclick="openResetConfirm()" title="เริ่มเล่นใหม่" class="btn-game bg-rose-500 text-white font-bold px-3 py-2 rounded-2xl border-2 border-rose-300 text-xs sm:text-sm shadow">
+                    🔄 เริ่มใหม่
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- แถบข้อความชาละวันด้านล่างของแผนที่ 3D -->
+    <div id="hud-bottom-bar" class="fixed inset-x-0 bottom-2 sm:bottom-4 z-20 px-3 pointer-events-none hidden">
+        <div class="max-w-2xl mx-auto pointer-events-auto bg-white/95 backdrop-blur-md rounded-3xl border-3 border-emerald-400 p-2.5 sm:p-3 shadow-xl flex items-center gap-3">
+            <div id="hud-mascot-mini" class="w-12 h-12 sm:w-14 sm:h-14 shrink-0"></div>
+            <div class="flex-1 min-w-0">
+                <div class="text-xs font-bold text-emerald-700">🐊 ชาละวันผู้ช่วยนักอ่าน แนะนำว่า:</div>
+                <p id="hud-mascot-speech" class="text-xs sm:text-sm text-slate-700 font-medium truncate sm:whitespace-normal">
+                    คลิกเลือกสถานที่ด่านที่ ๑ เพื่อเริ่มการผจญภัยไขปริศนาเมืองพิจิตรเลย!
+                </p>
+            </div>
+            <button id="quick-play-next-btn" onclick="playCurrentUnlockedStage()" class="btn-game shrink-0 bg-orange-500 text-white font-display font-bold text-xs sm:text-sm px-3 sm:px-4 py-2.5 rounded-2xl border border-orange-300">
+                ไปยังด่านถัดไป ▶
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 4. หน้าต่างภารกิจการอ่าน (STAGE READING & QUIZ MODAL) -->
+    <!-- ===================================================================== -->
+    <div id="mission-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-sm">
+        <div class="max-w-4xl w-full max-h-[94vh] bg-amber-50 rounded-3xl border-4 border-amber-400 shadow-2xl flex flex-col overflow-hidden animate-pop">
+            <!-- ส่วนหัวภารกิจ -->
+            <div id="mission-header" class="bg-gradient-to-r from-amber-500 via-orange-500 to-emerald-600 text-white p-3 sm:p-4 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-3">
+                    <div id="mission-stage-badge" class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white text-orange-600 font-display font-bold text-xl sm:text-2xl flex items-center justify-center shadow">
+                        ๑
+                    </div>
+                    <div>
+                        <div id="mission-subtitle" class="text-xs sm:text-sm text-amber-100 font-medium">ภารกิจการอ่าน</div>
+                        <h2 id="mission-title" class="text-lg sm:text-2xl font-bold leading-tight">ชื่อด่าน</h2>
+                    </div>
+                </div>
+                <button onclick="closeMissionModal()" class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 text-white font-bold text-xl flex items-center justify-center transition">
+                    ✕
+                </button>
+            </div>
+
+            <!-- เนื้อหาภารกิจ (เลื่อนขึ้นลงได้) -->
+            <div id="mission-scroll-body" class="p-3 sm:p-6 overflow-y-auto custom-scroll space-y-5 flex-1">
+                <!-- กล่องบทอ่านและภาพประกอบ -->
+                <div class="bg-white rounded-3xl border-2 border-amber-300 p-4 sm:p-5 shadow-sm">
+                    <div class="flex flex-col md:flex-row gap-4 items-center mb-3">
+                        <div id="mission-illustration" class="w-28 h-28 sm:w-32 sm:h-32 shrink-0 rounded-2xl bg-gradient-to-br from-sky-100 to-emerald-100 border-2 border-emerald-200 flex items-center justify-center p-2">
+                            <!-- ภาพประกอบ SVG ประจำด่าน -->
+                        </div>
+                        <div class="flex-1">
+                            <span class="inline-block bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full mb-1.5">
+                                📖 อ่านสถานการณ์และข้อมูลต่อไปนี้ให้เข้าใจ
+                            </span>
+                            <div id="mission-passage" class="text-sm sm:text-base text-slate-700 leading-relaxed space-y-2">
+                                <!-- บทอ่าน -->
+                            </div>
+                        </div>
+                    </div>
+                    <!-- ข้อมูลเสริม / ตาราง / แหล่งข้อมูล (ถ้ามี) -->
+                    <div id="mission-extra-data" class="mt-3"></div>
+                </div>
+
+                <!-- กล่องผู้ช่วยชาละวันให้คำใบ้ -->
+                <div id="chalawan-hint-box" class="bg-gradient-to-r from-emerald-100 to-teal-100 border-2 border-emerald-400 rounded-3xl p-3 sm:p-4 flex items-center gap-3 shadow-sm transition-all">
+                    <div id="mission-mascot-svg" class="w-14 h-14 sm:w-16 sm:h-16 shrink-0"></div>
+                    <div class="flex-1">
+                        <div class="text-xs font-bold text-emerald-800 flex items-center gap-1">
+                            <span>🐊 ชาละวันผู้ช่วยนักอ่าน</span>
+                            <span id="hint-status-tag" class="bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded-full">พร้อมช่วยเหลือ</span>
+                        </div>
+                        <p id="chalawan-hint-text" class="text-sm sm:text-base text-emerald-950 font-medium mt-0.5">
+                            “อ่านบทความด้านบนให้ละเอียด แล้วเลือกคำตอบที่ถูกต้องที่สุดทั้ง ๓ ข้อนะจ๊ะ!”
+                        </p>
+                    </div>
+                </div>
+
+                <!-- ส่วนคำถามทั้ง 3 ข้อ -->
+                <div id="mission-questions-container" class="space-y-4">
+                    <!-- สร้างคำถาม 3 ข้อด้วย JS -->
+                </div>
+            </div>
+
+            <!-- ส่วนท้ายหน้าต่างภารกิจ -->
+            <div class="bg-white border-t-2 border-amber-200 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div id="mission-progress-text" class="text-sm font-bold text-slate-600">
+                    ตอบคำถามแล้ว ๐ / ๓ ข้อ
+                </div>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button onclick="closeMissionModal()" class="btn-game bg-slate-200 text-slate-700 font-bold px-4 py-2.5 rounded-2xl text-sm sm:text-base">
+                        กลับสู่แผนที่
+                    </button>
+                    <button id="submit-mission-btn" onclick="evaluateMission()" class="btn-game bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-display font-bold px-6 py-2.5 rounded-2xl text-base sm:text-lg border-2 border-emerald-200">
+                        ✅ ตรวจคำตอบภารกิจ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 5. หน้าต่างฉลองได้รับกุญแจทองคำ (KEY REWARD MODAL) -->
+    <!-- ===================================================================== -->
+    <div id="reward-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/75 backdrop-blur-sm">
+        <div class="max-w-md w-full bg-gradient-to-b from-amber-50 to-white rounded-3xl border-4 border-yellow-400 shadow-2xl p-6 text-center animate-pop relative overflow-hidden">
+            <div id="reward-badge-icon" class="text-7xl mb-2 animate-bob">🔑</div>
+            <h2 id="reward-title" class="text-2xl sm:text-3xl font-bold text-amber-600">
+                ยอดเยี่ยม! ผ่านภารกิจแล้ว
+            </h2>
+            <p id="reward-score-text" class="mt-2 text-lg font-bold text-emerald-700 bg-emerald-50 py-1.5 px-4 rounded-2xl inline-block border border-emerald-200">
+                ได้คะแนน ๓ / ๓ คะแนน
+            </p>
+            <p id="reward-desc" class="mt-3 text-sm sm:text-base text-slate-600">
+                เธอได้รับกุญแจทองคำ ๑ ดอก และปลดล็อกด่านถัดไปเรียบร้อยแล้ว!
+            </p>
+            <div class="mt-6 flex flex-col gap-2.5">
+                <button id="reward-continue-btn" onclick="handleRewardContinue()" class="btn-game w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white font-display font-bold text-lg py-3 rounded-2xl border-2 border-amber-200">
+                    เดินทางต่อเลย! 🚀
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6. หน้าต่างยืนยันเริ่มเกมใหม่ (RESET CONFIRM MODAL) -->
+    <!-- ===================================================================== -->
+    <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+        <div class="max-w-sm w-full bg-white rounded-3xl border-4 border-rose-400 p-6 text-center shadow-2xl animate-pop">
+            <div class="text-5xl mb-2">🔄</div>
+            <h3 class="text-xl font-bold text-slate-800">ต้องการเริ่มเล่นใหม่ใช่ไหม?</h3>
+            <p class="text-sm text-slate-600 mt-2">คะแนนและกุญแจทองคำที่สะสมไว้จะถูกล้างเพื่อเริ่มต้นผจญภัยใหม่ทั้งหมด</p>
+            <div class="mt-5 flex gap-3">
+                <button onclick="closeResetConfirm()" class="btn-game flex-1 bg-slate-200 text-slate-700 font-bold py-2.5 rounded-2xl">ยกเลิก</button>
+                <button onclick="confirmFullReset()" class="btn-game flex-1 bg-rose-500 text-white font-bold py-2.5 rounded-2xl">เริ่มใหม่เลย</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 7. หน้าสรุปผลและเกียรติบัตร (SUMMARY & CERTIFICATE SCREEN) -->
+    <!-- ===================================================================== -->
+    <div id="summary-screen" class="fixed inset-0 z-50 hidden bg-gradient-to-b from-indigo-950/90 via-purple-900/90 to-slate-900/95 backdrop-blur-md overflow-y-auto p-3 sm:p-6">
+        <!-- พลุฉลองบน Canvas -->
+        <canvas id="fireworks-canvas" class="fixed inset-0 pointer-events-none z-0"></canvas>
+
+        <div class="relative z-10 max-w-4xl mx-auto space-y-6 my-4">
+            <!-- กล่องสรุปคะแนนและถ้วยรางวัล -->
+            <div class="bg-white/95 rounded-3xl border-4 border-amber-400 p-5 sm:p-8 shadow-2xl text-center">
+                <div class="text-6xl sm:text-7xl animate-bob">🏆</div>
+                <h2 class="text-2xl sm:text-4xl font-bold text-amber-600 mt-2">
+                    ขอแสดงความยินดี! พิชิตภารกิจเมืองพิจิตรสำเร็จ
+                </h2>
+                <p class="text-slate-600 text-sm sm:text-base mt-1">
+                    สุดยอดนักอ่าน <strong id="sum-player-name" class="text-emerald-700 text-lg">นักผจญภัย</strong> ไขปริศนาครบทั้ง ๘ ด่านแล้ว!
+                </p>
+
+                <!-- สถิติรวม 3 ช่อง -->
+                <div class="grid grid-cols-3 gap-3 sm:gap-4 mt-5">
+                    <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3">
+                        <div class="text-xs sm:text-sm text-amber-800 font-semibold">กุญแจทองคำ</div>
+                        <div id="sum-keys" class="text-2xl sm:text-3xl font-display font-bold text-amber-600 mt-1">๘ / ๘ ดอก</div>
+                    </div>
+                    <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3">
+                        <div class="text-xs sm:text-sm text-emerald-800 font-semibold">คะแนนรวม</div>
+                        <div id="sum-total-score" class="text-2xl sm:text-3xl font-display font-bold text-emerald-600 mt-1">๒๔ / ๒๔</div>
+                    </div>
+                    <div class="bg-sky-50 border-2 border-sky-300 rounded-2xl p-3">
+                        <div class="text-xs sm:text-sm text-sky-800 font-semibold">ภารกิจที่สำเร็จ</div>
+                        <div id="sum-missions" class="text-2xl sm:text-3xl font-display font-bold text-sky-600 mt-1">๘ ด่าน</div>
+                    </div>
+                </div>
+
+                <!-- ผลคะแนนแยกตามทักษะการอ่านทั้ง 3 ด้าน -->
+                <div class="mt-6 text-left bg-slate-50 p-4 sm:p-5 rounded-2xl border-2 border-slate-200">
+                    <h3 class="font-bold text-slate-800 text-base sm:text-lg mb-3 flex items-center gap-2">
+                        📊 ผลประเมินทักษะการอ่านทั้ง ๓ ด้าน
+                    </h3>
+                    <div class="space-y-3" id="skill-breakdown-bars">
+                        <!-- สร้างแถบคะแนนทักษะด้วย JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- เกียรติบัตรนักอ่านผู้พิชิตเมืองพิจิตร -->
+            <div id="certificate-print-area" class="bg-[#fffdf5] rounded-3xl border-8 border-double border-amber-500 p-6 sm:p-10 shadow-2xl text-center relative overflow-hidden">
+                <!-- ลายน้ำตกแต่งมุมเกียรติบัตร -->
+                <div class="absolute top-3 left-3 text-3xl opacity-30">🪷</div>
+                <div class="absolute top-3 right-3 text-3xl opacity-30">🪷</div>
+                <div class="absolute bottom-3 left-3 text-3xl opacity-30">🐊</div>
+                <div class="absolute bottom-3 right-3 text-3xl opacity-30">🔑</div>
+
+                <div class="inline-block bg-amber-100 text-amber-800 border border-amber-400 px-4 py-1 rounded-full text-xs sm:text-sm font-bold mb-2">
+                    โรงเรียนบ้านหนองพระ • จังหวัดพิจิตร
+                </div>
+                <h2 class="text-2xl sm:text-4xl font-bold text-amber-700 tracking-wide">
+                    เกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า
+                </h2>
+                <div id="cert-player-name" class="my-4 text-3xl sm:text-5xl font-display font-bold text-emerald-800 border-b-2 border-dashed border-amber-400 pb-2 inline-block px-8">
+                    เด็กชาย/เด็กหญิง นักอ่านคนเก่ง
+                </div>
+                <p class="text-base sm:text-xl text-slate-700 max-w-2xl mx-auto leading-relaxed mt-2">
+                    ได้ผ่านการทดสอบและพิชิตภารกิจการอ่านครบทั้ง ๘ ด่าน<br>
+                    ในเกมเพื่อการศึกษา <strong>“ไขปริศนาพิจิตร พิชิตภารกิจนักอ่าน”</strong><br>
+                    ด้วยคะแนนรวม <strong id="cert-score" class="text-amber-700">๒๔</strong> คะแนน และสะสมกุญแจทองคำครบ <strong class="text-amber-700">๘</strong> ดอก
+                </p>
+                <p class="text-sm sm:text-base text-emerald-700 font-display font-semibold mt-3">
+                    “อ่านให้รู้ คิดให้เป็น ไขปริศนา ปลดล็อกเมืองพิจิตร”
+                </p>
+                <div class="mt-6 pt-4 flex flex-col sm:flex-row items-center justify-around gap-4 text-sm sm:text-base text-slate-700">
+                    <div>
+                        <p id="cert-date" class="font-medium">ให้ไว้ ณ วันที่ ๓๐ พฤศจิกายน ๒๕๖๙</p>
+                    </div>
+                    <div class="text-center">
+                        <div class="font-display font-bold text-amber-800 text-lg">ศศิธร ภูดอนตอง</div>
+                        <div class="border-t border-slate-400 pt-1 mt-1 px-4">
+                            (นางสาวศศิธร ภูดอนตอง)<br>
+                            <span class="text-xs sm:text-sm text-slate-600">ครู โรงเรียนบ้านหนองพระ • ผู้พัฒนานวัตกรรม</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ปุ่มควบคุมหน้าสรุปผล -->
+            <div class="flex flex-wrap items-center justify-center gap-3 pb-8">
+                <button onclick="window.print()" class="btn-game bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-display font-bold text-base sm:text-lg px-6 py-3.5 rounded-2xl border-2 border-emerald-200 flex items-center gap-2 shadow-lg">
+                    🖨️ พิมพ์เกียรติบัตร
+                </button>
+                <button onclick="closeSummaryScreen()" class="btn-game bg-sky-500 text-white font-display font-bold text-base sm:text-lg px-6 py-3.5 rounded-2xl border-2 border-sky-200 flex items-center gap-2 shadow-lg">
+                    🗺️ กลับไปดูแผนที่เมืองพิจิตร
+                </button>
+                <button onclick="openResetConfirm()" class="btn-game bg-rose-500 text-white font-display font-bold text-base sm:text-lg px-6 py-3.5 rounded-2xl border-2 border-rose-200 flex items-center gap-2 shadow-lg">
+                    🔄 เล่นใหม่อีกครั้ง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 8. สคริปต์ข้อมูลภารกิจ 8 ด่าน (แยกส่วนข้อมูลเพื่อแก้ไขง่าย) และระบบเกม -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * =====================================================================
+         * ส่วนที่ 1: ฐานข้อมูลภารกิจการอ่านทั้ง 8 ด่าน (STAGES_DATA)
+         * คุณครูสามารถแก้ไขชื่อด่าน บทอ่าน ตาราง คำถาม ตัวเลือก เฉลย และคำใบ้ได้ที่นี่
+         * =====================================================================
+         * รหัสทักษะ (skill):
+         * 1 = การค้นหาข้อมูลจากบทอ่าน
+         * 2 = การทำความเข้าใจและตีความ
+         * 3 = การคิดวิเคราะห์ ประเมิน และใช้เหตุผล
+         */
+        const READING_SKILLS = {
+            1: { name: "การค้นหาข้อมูลจากบทอ่าน", color: "bg-sky-500", lightBg: "bg-sky-100 text-sky-800" },
+            2: { name: "การทำความเข้าใจและตีความ", color: "bg-amber-500", lightBg: "bg-amber-100 text-amber-800" },
+            3: { name: "การคิดวิเคราะห์ ประเมิน และใช้เหตุผล", color: "bg-emerald-500", lightBg: "bg-emerald-100 text-emerald-800" }
+        };
+
+        const STAGES_DATA = [
+            {
+                id: 1,
+                title: "ถิ่นประสูติพระเจ้าเสือ",
+                subtitle: "ภารกิจ: นักสืบประวัติศาสตร์ ไขความจริงจากหลักฐาน",
+                landmarkName: "๑. ถิ่นประสูติพระเจ้าเสือ",
+                themeColor: "#ef4444",
+                mapPos: { x: -11, z: 8 },
+                svgIcon: `<svg viewBox="0 0 100 100" class="w-full h-full">
+                    <rect x="15" y="65" width="70" height="20" rx="4" fill="#b45309"/>
+                    <path d="M35 65 L40 30 L60 30 L65 65 Z" fill="#f59e0b"/>
+                    <circle cx="50" cy="22" r="9" fill="#fbbf24"/>
+                    <path d="M45 14 L50 4 L55 14 Z" fill="#d97706"/>
+                    <circle cx="72" cy="35" r="14" fill="#e0f2fe" stroke="#0284c7" stroke-width="4"/>
+                    <line x1="82" y1="45" x2="92" y2="55" stroke="#78350f" stroke-width="5" stroke-linecap="round"/>
+                </svg>`,
+                passage: `
+                    <p>นักเรียนชั้นประถมศึกษาปีที่ ๖ ได้รับมอบหมายให้จัดนิทรรศการเกี่ยวกับ <strong>สมเด็จพระเจ้าเสือ</strong> ซึ่งเป็นบุคคลสำคัญที่มีเรื่องราวเชื่อมโยงกับจังหวัดพิจิตร โดยครูให้นักเรียนรวบรวมข้อมูลจากแหล่งต่าง ๆ และคัดเลือกข้อความที่เหมาะสมสำหรับเผยแพร่แก่ผู้เข้าชม ระหว่างการค้นคว้านักเรียนพบข้อมูลจาก ๓ แหล่ง ดังนี้</p>
+                `,
+                extraHtml: `
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs sm:text-sm">
+                        <div class="bg-rose-50 border-2 border-rose-200 rounded-2xl p-3">
+                            <div class="font-bold text-rose-800 mb-1">🏛️ แหล่งข้อมูล ก: บทความจากพิพิธภัณฑ์ประวัติศาสตร์</div>
+                            <p class="text-slate-700 leading-relaxed">สมเด็จพระเจ้าเสือ (พระนามเดิมว่า ขุนหลวงสรศักดิ์) ทรงเป็นพระมหากษัตริย์แห่งกรุงศรีอยุธยา มีความเกี่ยวข้องกับดินแดนพิจิตรในด้านการทหารและการปกครอง โดยมีเอกสารประวัติศาสตร์หลายฉบับที่กล่าวถึงพระราชกรณียกิจ เช่น พงศาวดารกรุงศรีอยุธยา ฉบับของกรมศิลปากร (ที่มา: พิพิธภัณฑสถานแห่งชาติ กรมศิลปากร, ๒๕๖๔)</p>
+                        </div>
+                        <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3">
+                            <div class="font-bold text-emerald-800 mb-1">📱 แหล่งข้อมูล ข: ข้อความจากสื่อสังคมออนไลน์</div>
+                            <p class="text-slate-700 leading-relaxed"><strong>เพจคนรักประวัติศาสตร์:</strong> “สมเด็จพระเจ้าเสือทรงเป็นนักรบที่เก่งที่สุดในประวัติศาสตร์ไทยอย่างแน่นอน ไม่มีใครสู้พระองค์ได้ เพราะพระองค์ทรงมีความกล้าหาญและชนะทุกสงคราม!” (ถูกใจ ๑.๒ พัน)</p>
+                        </div>
+                        <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3">
+                            <div class="font-bold text-sky-800 mb-1">🌐 แหล่งข้อมูล ค: บทความจากเว็บไซต์ท่องเที่ยว</div>
+                            <p class="text-slate-700 leading-relaxed"><strong>ตำนานพระเจ้าเสือกับเมืองพิจิตร:</strong> ชาวพิจิตรเล่ากันว่าในอดีต สมเด็จพระเจ้าเสือเคยเสด็จมายังเมืองพิจิตร เรื่องเล่านี้สืบทอดกันมาจากรุ่นสู่รุ่น แม้จะไม่มีหลักฐานทางประวัติศาสตร์ยืนยันในทุกรายละเอียด แต่ก็แสดงถึงความผูกพันของชาวพิจิตร</p>
+                        </div>
+                    </div>
+                `,
+                questions: [
+                    {
+                        skill: 1,
+                        text: "หากนักเรียนต้องการข้อมูลที่สามารถตรวจสอบหลักฐานได้ ควรเลือกแหล่งข้อมูลใดเป็นหลัก?",
+                        choices: [
+                            "ก. แหล่งข้อมูล ก เพราะมีผู้เรียบเรียงและเอกสารอ้างอิงจากกรมศิลปากร",
+                            "ข. แหล่งข้อมูล ข เพราะใช้ถ้อยคำที่มั่นใจและมีคนกดถูกใจจำนวนมาก",
+                            "ค. แหล่งข้อมูล ค เพราะเป็นเรื่องเล่าที่คนในท้องถิ่นรู้จักดี",
+                            "ง. เลือกทุกแหล่งเท่ากันเพราะเป็นเรื่องเกี่ยวกับพระเจ้าเสือเหมือนกัน"
+                        ],
+                        correctIndex: 0,
+                        hint: "ลองสังเกตท้ายบทความแต่ละแหล่งดูสิว่า แหล่งข้อมูลใดอ้างอิงหน่วยงานทางประวัติศาสตร์และพงศาวดารที่ตรวจสอบได้!"
+                    },
+                    {
+                        skill: 2,
+                        text: "ข้อความใดควรได้รับการตรวจสอบเพิ่มเติมมากที่สุดก่อนนำไปเผยแพร่เป็นข้อเท็จจริง?",
+                        choices: [
+                            "ก. เรื่องราวของสมเด็จพระเจ้าเสือมีความเชื่อมโยงกับจังหวัดพิจิตร",
+                            "ข. สมเด็จพระเจ้าเสือทรงเป็นนักรบที่เก่งที่สุดในประวัติศาสตร์ไทยอย่างแน่นอน",
+                            "ค. มีเรื่องเล่าเกี่ยวกับสมเด็จพระเจ้าเสือสืบทอดกันมาในท้องถิ่น",
+                            "ง. สมเด็จพระเจ้าเสือทรงเป็นพระมหากษัตริย์แห่งกรุงศรีอยุธยา"
+                        ],
+                        correctIndex: 1,
+                        hint: "คำว่า 'เก่งที่สุดอย่างแน่นอน' หรือ 'ชนะทุกสงคราม' เป็นความคิดเห็นหรือการกล่าวเกินจริงที่ต้องตรวจสอบหลักฐานนะจ๊ะ"
+                    },
+                    {
+                        skill: 3,
+                        text: "หากต้องการนำเรื่องเล่าจากแหล่งข้อมูล ค ไปจัดแสดง นักเรียนควรดำเนินการอย่างไร?",
+                        choices: [
+                            "ก. นำเสนอว่าเป็นเหตุการณ์จริงทั้งหมดที่เกิดขึ้นในประวัติศาสตร์",
+                            "ข. ตัดข้อมูลทิ้งทั้งหมด เพราะเรื่องเล่าไม่มีคุณค่าต่อการเรียนรู้",
+                            "ค. นำเสนอในฐานะตำนานท้องถิ่น และแยกออกจากข้อมูลประวัติศาสตร์ที่มีหลักฐาน",
+                            "ง. นำไปรวมกับข้อความในสื่อสังคมออนไลน์เพื่อให้น่าตื่นเต้นขึ้น"
+                        ],
+                        correctIndex: 2,
+                        hint: "นักสืบประวัติศาสตร์ที่ดีต้องรู้จักแยกแยะระหว่าง 'หลักฐานทางประวัติศาสตร์' กับ 'ตำนานพื้นบ้าน' เพื่อให้ผู้ชมเข้าใจถูกต้อง!"
+                    }
+                ]
+            },
+            {
+                id: 2,
+                title: "แข่งเรือยาวประเพณี",
+                subtitle: "ภารกิจ: วางแผนชมการแข่งขันให้ทันเวลา",
+                landmarkName: "๒. แข่งเรือยาวประเพณี",
+                themeColor: "#0284c7",
+                mapPos: { x: -12, z: -7 },
+                svgIcon: `<svg viewBox="0 0 100 100" class="w-full h-full">
+                    <path d="M10 68 Q50 85 90 68 L80 58 Q50 70 20 58 Z" fill="#dc2626"/>
+                    <path d="M12 63 Q15 40 24 45 Q18 55 20 58 Z" fill="#f59e0b"/>
+                    <circle cx="38" cy="52" r="5" fill="#fde68a"/>
+                    <circle cx="52" cy="52" r="5" fill="#fde68a"/>
+                    <circle cx="66" cy="52" r="5" fill="#fde68a"/>
+                    <path d="M5 78 Q25 72 45 78 T85 78 T98 78" stroke="#0284c7" stroke-width="4" fill="none"/>
+                </svg>`,
+                passage: `
+                    <p><strong>โรงเรียนบ้านหนองพระ</strong> จะพานักเรียนไปศึกษาประเพณีแข่งเรือยาวของจังหวัดพิจิตร นักเรียนได้รับหน้าที่วางแผนการเดินทางและเข้าชมการแข่งขันให้เหมาะสม โดยมีเงื่อนไขว่า <strong>ต้องไปถึงสนามแข่งขันก่อนรอบชิงชนะเลิศอย่างน้อย ๒๐ นาที และต้องเดินทางกลับถึงโรงเรียนไม่เกินเวลา ๑๕.๐๐ น.</strong></p>
+                `,
+                extraHtml: `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
+                        <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3">
+                            <div class="font-bold text-sky-900 mb-1.5">📣 กำหนดการจัดงาน (สมมติ)</div>
+                            <ul class="space-y-1 text-slate-700">
+                                <li>• <strong>๐๙.๐๐ น.</strong> พิธีเปิดงาน</li>
+                                <li>• <strong>๐๙.๓๐ น.</strong> การแข่งขันรอบคัดเลือก</li>
+                                <li>• <strong>๑๑.๐๐ น.</strong> การแข่งขันรอบรองชนะเลิศ</li>
+                                <li>• <strong>๑๒.๐๐ – ๑๓.๐๐ น.</strong> พักการแข่งขัน / กิจกรรมพื้นบ้าน</li>
+                                <li>• <strong>๑๓.๐๐ น.</strong> การแข่งขันรอบชิงชนะเลิศ</li>
+                                <li>• <strong>๑๔.๐๐ น.</strong> พิธีมอบรางวัล</li>
+                            </ul>
+                        </div>
+                        <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3">
+                            <div class="font-bold text-amber-900 mb-1.5">📌 ข้อมูลเพิ่มเติมในการเดินทาง</div>
+                            <ul class="space-y-1.5 text-slate-700">
+                                <li>🚌 ใช้เวลาเดินทางจากโรงเรียนถึงสนามแข่งขัน <strong>๔๐ นาที</strong></li>
+                                <li>🚌 ใช้เวลาเดินทางกลับจากสนามถึงโรงเรียน <strong>๔๐ นาที</strong></li>
+                                <li>⏱️ การแข่งขันรอบชิงชนะเลิศใช้เวลาประมาณ <strong>๓๐ นาที</strong></li>
+                                <li>🚶 หลังจบการแข่งขันต้องใช้เวลาเดินไปขึ้นรถ <strong>๑๐ นาที</strong></li>
+                            </ul>
+                        </div>
+                    </div>
+                `,
+                questions: [
+                    {
+                        skill: 1,
+                        text: "นักเรียนต้องไปถึงสนามแข่งขันไม่เกินเวลาใด จึงจะเป็นไปตามเงื่อนไขที่กำหนด?",
+                        choices: [
+                            "ก. ๑๒.๒๐ น.",
+                            "ข. ๑๒.๔๐ น.",
+                            "ค. ๑๓.๐๐ น.",
+                            "ง. ๑๓.๒๐ น."
+                        ],
+                        correctIndex: 1,
+                        hint: "รอบชิงชนะเลิศเริ่มเวลา ๑๓.๐๐ น. และเงื่อนไขระบุว่าต้องไปถึงก่อนอย่างน้อย ๒๐ นาที ลองลบเวลาดูนะ!"
+                    },
+                    {
+                        skill: 2,
+                        text: "นักเรียนควรออกเดินทางจากโรงเรียนอย่างช้าที่สุดเวลาใด?",
+                        choices: [
+                            "ก. ๑๑.๔๐ น.",
+                            "ข. ๑๒.๐๐ น.",
+                            "ค. ๑๒.๒๐ น.",
+                            "ง. ๑๒.๓๐ น."
+                        ],
+                        correctIndex: 1,
+                        hint: "หากต้องไปถึงสนามไม่เกิน ๑๒.๔๐ น. และใช้เวลาเดินทางจากโรงเรียน ๔๐ นาที ต้องออกเดินทางเวลาใดเอ่ย?"
+                    },
+                    {
+                        skill: 3,
+                        text: "หากรถออกจากโรงเรียนเวลา ๑๒.๓๐ น. นักเรียนจะสามารถปฏิบัติตามเงื่อนไขของครูได้หรือไม่ เพราะเหตุใด?",
+                        choices: [
+                            "ก. ได้ เพราะยังไปถึงก่อนเริ่มการแข่งขันเวลา ๑๓.๐๐ น.",
+                            "ข. ไม่ได้ เพราะจะไปถึงสนามเวลา ๑๓.๑๐ น. ซึ่งเลยเวลาเริ่มแข่งขัน",
+                            "ค. ได้ เพราะการแข่งขันรอบชิงชนะเลิศเริ่มเวลา ๑๓.๓๐ น.",
+                            "ง. ไม่ได้ เพราะรถจะติดระหว่างทางนานกว่า ๑ ชั่วโมง"
+                        ],
+                        correctIndex: 1,
+                        hint: "ลองนำเวลา ๑๒.๓๐ น. บวกกับเวลาเดินทาง ๔๐ นาที จะไปถึงสนามเวลาเท่าไร และทันก่อน ๑๒.๔๐ น. หรือไม่?"
+                    }
+                ]
+            },
+            {
+                id: 3,
+                title: "พระเครื่องดี หลวงพ่อเงิน",
+                subtitle: "ภารกิจ: ภัณฑารักษ์น้อย ตรวจสอบข้อมูลก่อนจัดแสดง",
+                landmarkName: "๓. พระเครื่องดี หลวงพ่อเงิน",
+                themeColor: "#d97706",
+                mapPos: { x: 0, z: -11 },
+                svgIcon: `<svg viewBox="0 0 100 100" class="w-full h-full">
+                    <path d="M22 82 Q50 75 78 82 L72 68 L28 68 Z" fill="#b45309"/>
+                    <path d="M30 68 Q32 45 50 45 Q68 45 70 68 Z" fill="#f59e0b"/>
+                    <circle cx="50" cy="34" r="13" fill="#fbbf24"/>
+                    <circle cx="50" cy="21" r="4" fill="#d97706"/>
+                    <path d="M45 35 Q50 39 55 35" stroke="#92400e" stroke-width="2" fill="none"/>
+                </svg>`,
+                passage: `
+                    <p>นักเรียนได้รับมอบหมายให้ช่วยจัดนิทรรศการเกี่ยวกับ <strong>“หลวงพ่อเงิน วัดบางคลาน”</strong> และวัตถุจัดแสดง ๓ ชิ้น โดยต้องอ่านข้อมูลเปรียบเทียบ วิเคราะห์ความน่าเชื่อถือ และเลือกข้อความที่เหมาะสมสำหรับป้ายจัดแสดง เพื่อให้ผู้เข้าชมได้รับข้อมูลที่ถูกต้อง</p>
+                `,
+                extraHtml: `
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs sm:text-sm">
+                        <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3">
+                            <div class="font-bold text-amber-900 mb-1">🏅 วัตถุ A</div>
+                            <ul class="list-disc pl-4 space-y-1 text-slate-700">
+                                <li>มีเอกสารการได้มาและประวัติการจัดเก็บชัดเจน</li>
+                                <li>ระบุปีที่สร้างและผู้ครอบครองเดิม</li>
+                                <li>ได้รับการตรวจสอบจากผู้เชี่ยวชาญ</li>
+                            </ul>
+                        </div>
+                        <div class="bg-orange-50 border-2 border-orange-300 rounded-2xl p-3">
+                            <div class="font-bold text-orange-900 mb-1">❓ วัตถุ B</div>
+                            <ul class="list-disc pl-4 space-y-1 text-slate-700">
+                                <li>มีลักษณะคล้ายวัตถุ A</li>
+                                <li>ไม่มีเอกสารยืนยันแหล่งที่มา</li>
+                                <li>ไม่สามารถระบุอายุได้แน่ชัด</li>
+                            </ul>
+                        </div>
+                        <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3">
+                            <div class="font-bold text-emerald-900 mb-1">⚙️ วัตถุ C</div>
+                            <ul class="list-disc pl-4 space-y-1 text-slate-700">
+                                <li>เป็นวัตถุจำลองที่จัดทำขึ้นใหม่</li>
+                                <li>ใช้สำหรับการศึกษาเรียนรู้เกี่ยวกับรูปแบบและลักษณะของพระเครื่อง</li>
+                            </ul>
+                        </div>
+                    </div>
+                `,
+                questions: [
+                    {
+                        skill: 1,
+                        text: "วัตถุใดมีข้อมูลแหล่งที่มาที่สามารถตรวจสอบได้ชัดเจนที่สุด?",
+                        choices: [
+                            "ก. วัตถุ A",
+                            "ข. วัตถุ B",
+                            "ค. วัตถุ C",
+                            "ง. ทั้งวัตถุ A และวัตถุ B"
+                        ],
+                        correctIndex: 0,
+                        hint: "กลับไปดูข้อมูลประกอบการพิจารณาของแต่ละวัตถุ ชิ้นใดมีเอกสารการได้มาและผ่านการตรวจสอบจากผู้เชี่ยวชาญ?"
+                    },
+                    {
+                        skill: 2,
+                        text: "เพราะเหตุใดจึงไม่ควรสรุปว่า วัตถุ B เป็นของแท้เพียงเพราะมีลักษณะคล้ายวัตถุ A?",
+                        choices: [
+                            "ก. เพราะวัตถุที่คล้ายกันต้องเป็นของปลอมเสมอ",
+                            "ข. เพราะรูปลักษณ์ที่คล้ายกันไม่เพียงพอสำหรับยืนยันแหล่งที่มาและความแท้",
+                            "ค. เพราะวัตถุ B มีความเก่าแก่กว่าวัตถุ A",
+                            "ง. เพราะวัตถุ B เป็นวัตถุจำลองที่สร้างขึ้นใหม่"
+                        ],
+                        correctIndex: 1,
+                        hint: "นักอ่านที่ดีต้องมีหลักฐานสนับสนุนคำตอบ การดูแค่รูปร่างภายนอกที่คล้ายกันยังไม่เพียงพอนะจ๊ะ"
+                    },
+                    {
+                        skill: 3,
+                        text: "ป้ายคำอธิบายใดเหมาะสมที่สุดสำหรับวัตถุ B?",
+                        choices: [
+                            "ก. “วัตถุแท้ที่มีคุณค่ามากที่สุดในนิทรรศการ”",
+                            "ข. “วัตถุโบราณที่ได้รับการยืนยันอายุแล้ว”",
+                            "ค. “วัตถุสำหรับศึกษาเปรียบเทียบลักษณะ ยังไม่มีหลักฐานยืนยันแหล่งที่มา”",
+                            "ง. “วัตถุจำลองที่สร้างขึ้นใหม่ในยุคปัจจุบัน”"
+                        ],
+                        correctIndex: 2,
+                        hint: "หากไม่แน่ใจหรือไม่มีเอกสารยืนยัน เราควรเขียนป้ายตามความจริงเพื่อไม่ให้ผู้เข้าชมเข้าใจผิดนะ!"
+                    }
+                ]
+            },
+            {
+                id: 4,
+                title: "บึงสีไฟ แหล่งธรรมชาติเมืองพิจิตร",
+                subtitle: "ภารกิจ: นักท่องเที่ยวรักษ์ธรรมชาติ",
+                landmarkName: "๔. บึงสีไฟ แหล่งธรรมชาติ",
+                themeColor: "#ec4899",
+                mapPos: { x: 0, z: 0 },
+                svgIcon: `<svg viewBox="0 0 100 100" class="w-full h-full">
+                    <ellipse cx="50" cy="75" rx="38" ry="12" fill="#22c55e"/>
+                    <path d="M50 72 C35 55 25 45 38 35 C45 45 50 55 50 72 Z" fill="#f472b6"/>
+                    <path d="M50 72 C65 55 75 45 62 35 C55 45 50 55 50 72 Z" fill="#f472b6"/>
+                    <path d="M50 72 C40 48 45 30 50 24 C55 30 60 48 50 72 Z" fill="#ec4899"/>
+                    <circle cx="50" cy="52" r="5" fill="#facc15"/>
+                </svg>`,
+                passage: `
+                    <p>นักเรียนไปทัศนศึกษาที่ <strong>“บึงสีไฟ”</strong> แหล่งท่องเที่ยวสำคัญของจังหวัดพิจิตร ซึ่งมีธรรมชาติที่สวยงาม ทั้งบึงน้ำกว้าง ดอกบัวหลวง และนกนานาชนิด ระหว่างเดินชม นักเรียนพบขวดพลาสติกลอยอยู่ใกล้ริมบึงบริเวณที่มีป้ายเตือน <strong>ห้ามลงน้ำ</strong> และเห็นนักท่องเที่ยวบางคนกำลังให้อาหารนกโดยไม่ได้รับอนุญาต นักเรียนจึงต้องตัดสินใจว่าควรปฏิบัติอย่างไรให้เหมาะสมและปลอดภัย</p>
+                `,
+                extraHtml: `
+                    <div class="bg-pink-50 border-2 border-pink-300 rounded-2xl p-3 text-xs sm:text-sm">
+                        <div class="font-bold text-pink-900 mb-1.5">📋 แผ่นพับแนะนำการท่องเที่ยวบึงสีไฟ (ข้อปฏิบัติในการเยี่ยมชม)</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-700">
+                            <div>📸 ถ่ายภาพได้ในบริเวณที่จัดไว้</div>
+                            <div>🚫 ห้ามลงเล่นน้ำหรือเข้าใกล้เขตอันตราย</div>
+                            <div>🐦 ไม่ให้อาหารสัตว์โดยไม่ได้รับอนุญาต</div>
+                            <div>🗑️ ทิ้งขยะในจุดที่จัดไว้</div>
+                            <div class="sm:col-span-2">📢 พบสิ่งผิดปกติให้แจ้งเจ้าหน้าที่</div>
+                        </div>
+                    </div>
+                `,
+                questions: [
+                    {
+                        skill: 1,
+                        text: "เมื่อพบขวดพลาสติกในบริเวณที่มีป้ายห้ามลงน้ำ นักเรียนควรทำอย่างไร?",
+                        choices: [
+                            "ก. ลงไปเก็บขวดทันที เพื่อรักษาความสะอาดของบึง",
+                            "ข. แจ้งเจ้าหน้าที่ให้ช่วยเก็บอย่างปลอดภัย",
+                            "ค. ปล่อยไว้เฉย ๆ เพราะไม่ใช่หน้าที่ของเรา",
+                            "ง. ใช้กิ่งไม้ยาวปีนข้ามรั้วกั้นลงไปเขี่ยขวด"
+                        ],
+                        correctIndex: 1,
+                        hint: "ความปลอดภัยต้องมาก่อนเสมอ! ลองดูข้อปฏิบัติข้อสุดท้ายในแผ่นพับแนะนำการท่องเที่ยวบึงสีไฟสิจ๊ะ"
+                    },
+                    {
+                        skill: 2,
+                        text: "เหตุใดการให้อาหารนกโดยไม่ได้รับอนุญาตจึงไม่เหมาะสม?",
+                        choices: [
+                            "ก. เพราะทำให้นกมีจำนวนมากเกินไปและกระทบต่อระบบนิเวศ",
+                            "ข. เพราะทำให้นกบินหนีออกจากบึงสีไฟจนหมด",
+                            "ค. เพราะทำให้นักท่องเที่ยวคนอื่นไม่สามารถถ่ายภาพได้",
+                            "ง. เพราะอาหารนกมีราคาแพงมาก"
+                        ],
+                        correctIndex: 0,
+                        hint: "สัตว์ป่าและนกธรรมชาติหากได้รับอาหารจากคนมากเกินไป จะเสียสมดุลการหากินและกระทบต่อระบบนิเวศนะ!"
+                    },
+                    {
+                        skill: 3,
+                        text: "ข้อใดเป็นการท่องเที่ยวอย่างรับผิดชอบและสอดคล้องกับข้อมูลในแผ่นพับ?",
+                        choices: [
+                            "ก. ถ่ายภาพธรรมชาติในบริเวณที่กำหนดและทิ้งขยะลงถัง",
+                            "ข. เก็บดอกบัวหลวงในบึงกลับไปเป็นที่ระลึก",
+                            "ค. ลงเล่นน้ำในบริเวณที่สวยงามเพื่อถ่ายคลิปวิดีโอ",
+                            "ง. แบ่งขนมปังให้นกกินเพื่อจะได้ถ่ายรูปใกล้ ๆ"
+                        ],
+                        correctIndex: 0,
+                        hint: "ตรวจสอบการกระทำในตัวเลือกเทียบกับข้อปฏิบัติทั้ง ๕ ข้อในแผ่นพับได้เลย!"
+                    }
+                ]
+            },
+            {
+                id: 5,
+                title: "ศูนย์รวมใจหลวงพ่อเพชร",
+                subtitle: "ภารกิจ: นักวางแผนทัศนศึกษา จัดเวลาอย่างชาญฉลาด",
+                landmarkName: "๕. ศูนย์รวมใจหลวงพ่อเพชร",
+                themeColor: "#eab308",
+                mapPos: { x: 11, z: -8 },
+                svgIcon: `<svg viewBox="0 0 100 100" class="w-full h-full">
+                    <polygon points="50,12 20,45 80,45" fill="#dc2626"/>
+                    <polygon points="50,22 28,45 72,45" fill="#f59e0b"/>
+                    <rect x="30" y="45" width="40" height="35" fill="#fef3c7"/>
+                    <circle cx="50" cy="60" r="9" fill="#eab308"/>
+                    <path d="M38 80 Q50 65 62 80 Z" fill="#ca8a04"/>
+                </svg>`,
+                passage: `
+                    <p>นักเรียนระดับชั้น ป.๔–๖ จะไปทัศนศึกษาความรู้ที่ <strong>วัดท่าหลวง</strong> เพื่อเรียนรู้ประวัติ <strong>“หลวงพ่อเพชร”</strong> พระพุทธรูปศักดิ์สิทธิ์คู่เมืองพิจิตร ครูกำหนดให้มีกิจกรรมทั้งหมด <strong>ใช้เวลาไม่เกิน ๔๕ นาที</strong> และนักเรียนต้องแต่งกายสุภาพ รักษาความสงบ ไม่รบกวนผู้ประกอบศาสนกิจ</p>
+                `,
+                extraHtml: `
+                    <div class="bg-yellow-50 border-2 border-yellow-300 rounded-2xl p-3 text-xs sm:text-sm">
+                        <div class="font-bold text-yellow-900 mb-1.5">⏳ แผนกิจกรรมทัศนศึกษา (เวลารวมต้องไม่เกิน ๔๕ นาที)</div>
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-yellow-200/70 text-yellow-950">
+                                    <th class="p-2 rounded-tl-xl">กิจกรรม</th>
+                                    <th class="p-2 rounded-tr-xl text-right">เวลาที่กำหนดเดิม</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-yellow-200 text-slate-700">
+                                <tr><td class="p-2">📖 ศึกษาประวัติหลวงพ่อเพชร</td><td class="p-2 text-right font-bold">๒๐ นาที</td></tr>
+                                <tr><td class="p-2">🛕 ชมสถาปัตยกรรมภายในวัด</td><td class="p-2 text-right font-bold">๑๕ นาที</td></tr>
+                                <tr><td class="p-2">📝 บันทึกความรู้และสะท้อนความคิดเห็น</td><td class="p-2 text-right font-bold">๑๕ นาที</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                `,
+                questions: [
+                    {
+                        skill: 1,
+                        text: "หากทำกิจกรรมทั้งสามตามเวลาที่กำหนดเดิม จะใช้เวลารวมเท่าใด?",
+                        choices: [
+                            "ก. ๔๐ นาที",
+                            "ข. ๔๕ นาที",
+                            "ค. ๕๐ นาที",
+                            "ง. ๕๕ นาที"
+                        ],
+                        correctIndex: 2,
+                        hint: "ลองนำเวลาทั้ง ๓ กิจกรรมในตารางมาบวกกันดูสิ: ๒๐ + ๑๕ + ๑๕ ได้เท่าไรเอ่ย?"
+                    },
+                    {
+                        skill: 2,
+                        text: "แผนใดเหมาะสมที่สุดตามข้อกำหนดของครู (ไม่เกิน ๔๕ นาที)?",
+                        choices: [
+                            "ก. ศึกษาประวัติ ๒๐ นาที, ชมสถาปัตยกรรม ๑๐ นาที, บันทึกความรู้ ๑๕ นาที",
+                            "ข. ศึกษาประวัติ ๒๐ นาที, ชมสถาปัตยกรรม ๑๕ นาที, บันทึกความรู้ ๑๕ นาที",
+                            "ค. ศึกษาประวัติ ๒๕ นาที, ชมสถาปัตยกรรม ๑๕ นาที, บันทึกความรู้ ๑๐ นาที",
+                            "ง. ยกเลิกการบันทึกความรู้เพื่อจะได้มีเวลาเดินเล่นรอบวัด"
+                        ],
+                        correctIndex: 0,
+                        hint: "ลองบวกเวลาของแต่ละตัวเลือกดู ข้อไหนรวมกันได้ไม่เกิน ๔๕ นาที และยังครบทั้ง ๓ กิจกรรมสำคัญ!"
+                    },
+                    {
+                        skill: 3,
+                        text: "หากต้องเลือกลดเวลากิจกรรมหนึ่ง ควรลดเวลากิจกรรมใด เพราะเหตุใด?",
+                        choices: [
+                            "ก. ศึกษาประวัติ เพราะเป็นกิจกรรมที่ใช้เวลามากที่สุดและไม่สำคัญ",
+                            "ข. ชมสถาปัตยกรรม เพราะสามารถเดินชมควบคู่กับการเรียนรู้ได้โดยไม่เสียเนื้อหาหลัก",
+                            "ค. บันทึกความรู้ เพราะไม่จำเป็นต้องสรุปสิ่งที่ได้เรียนรู้",
+                            "ง. ตัดกิจกรรมศึกษาประวัติออกทั้งหมดเพราะอ่านในหนังสือแทนได้"
+                        ],
+                        correctIndex: 1,
+                        hint: "ในการไปทัศนศึกษาเพื่อเรียนรู้ประวัติหลวงพ่อเพชร กิจกรรมใดสามารถปรับลดเวลาได้เล็กน้อยโดยยังคงเป้าหมายการเรียนรู้ครบถ้วน?"
+                    }
+                ]
+            },
+            {
+                id: 6,
+                title: "รสเด็ดส้มโอพันธุ์ท่าข่อย",
+                subtitle: "ภารกิจ: อ่านข้อมูลสถานการณ์ วิเคราะห์ ตีความ และเลือกซื้ออย่างคุ้มค่า",
+                landmarkName: "๖. ส้มโอพันธุ์ท่าข่อย",
+                themeColor: "#22c55e",
+                mapPos: { x: 13, z: 1 },
+                svgIcon: `<svg viewBox="0 0 100 100" class="w-full h-full">
+                    <circle cx="42" cy="58" r="24" fill="#65a30d"/>
+                    <path d="M42 34 Q48 22 60 25 Q52 35 42 34 Z" fill="#15803d"/>
+                    <circle cx="66" cy="64" r="18" fill="#fef08a" stroke="#65a30d" stroke-width="4"/>
+                    <circle cx="66" cy="64" r="12" fill="#fde047"/>
+                </svg>`,
+                passage: `
+                    <p>ที่อำเภอเมืองพิจิตร มีสวน <strong>ส้มโอพันธุ์ท่าข่อย</strong> ซึ่งเป็นผลไม้ขึ้นชื่อของจังหวัดพิจิตร เกษตรกรในตำบลเมืองเก่า หมู่บ้านท่าข่อย ร่วมกันนำส้มโอพันธุ์ท่าข่อยไปจำหน่ายในงาน <strong>“เทศกาลส้มโอท่าข่อย”</strong> แต่พบว่ามีส้มโอหลายขนาดและหลายเกรด ราคาจำหน่ายแตกต่างกัน นักเรียนจึงต้องช่วยพิจารณาข้อมูลและเลือกซื้อส้มโอให้เหมาะสมกับงบประมาณและความต้องการ</p>
+                `,
+                extraHtml: `
+                    <div class="bg-lime-50 border-2 border-lime-300 rounded-2xl p-3 text-xs sm:text-sm">
+                        <div class="font-bold text-lime-900 mb-1">💡 ข้อมูลน่ารู้ : ส้มโอพันธุ์ท่าข่อย</div>
+                        <ul class="list-disc pl-5 space-y-1 text-slate-700">
+                            <li>เป็นส้มโอพันธุ์ท่าข่อย เนื้อหวาน หอม อร่อย ไม่ขม</li>
+                            <li>ปลูกมากในอำเภอเมืองพิจิตร ตำบลเมืองเก่า หมู่บ้านท่าข่อย</li>
+                            <li>มีหลายขนาด (ขนาดเล็ก ขนาดกลาง และขนาดใหญ่) และหลายเกรด ราคาขึ้นอยู่กับขนาดและคุณภาพ</li>
+                        </ul>
+                    </div>
+                `,
+                questions: [
+                    {
+                        skill: 1,
+                        text: "ส้มโอในงานเทศกาลนี้มีขนาดใดบ้าง?",
+                        choices: [
+                            "ก. ขนาดเล็ก ขนาดกลาง และขนาดใหญ่",
+                            "ข. ขนาดเดียวคือขนาดกลาง",
+                            "ค. ขนาดเล็กและขนาดใหญ่เท่านั้น",
+                            "ง. ขนาดใหญ่พิเศษเพียงอย่างเดียว"
+                        ],
+                        correctIndex: 0,
+                        hint: "กลับไปค้นหาคำสำคัญในกล่อง 'ข้อมูลน่ารู้ : ส้มโอพันธุ์ท่าข่อย' ดูสิจ๊ะ!"
+                    },
+                    {
+                        skill: 2,
+                        text: "ถ้าต้องการซื้อส้มโอ ๕ ผล ในงบประมาณ ๓๐๐ บาท พอดี ควรเลือกแบบใด?",
+                        choices: [
+                            "ก. ส้มโอเกรดพรีเมียม ขนาดใหญ่ ผลละ ๘๐ บาท",
+                            "ข. ส้มโอเกรด A ขนาดกลาง ผลละ ๖๐ บาท",
+                            "ค. ส้มโอเกรด B ขนาดเล็ก ผลละ ๔๐ บาท",
+                            "ง. ส้มโอคัดพิเศษ ผลละ ๗๕ บาท"
+                        ],
+                        correctIndex: 1,
+                        hint: "ลองนำจำนวน ๕ ผล คูณกับราคาต่อผลในแต่ละตัวเลือก ข้อไหนได้เท่ากับ ๓๐๐ บาทพอดี!"
+                    },
+                    {
+                        skill: 3,
+                        text: "หลังจากซื้อส้มโอแล้ว ควรเก็บรักษาอย่างไรเพื่อให้คงความสดและอร่อยได้นาน?",
+                        choices: [
+                            "ก. นำไปวางตากแดดจัดเพื่อให้ผลสุกเร็วขึ้น",
+                            "ข. นำใส่ถุงพลาสติกหรือห่อให้เรียบร้อยแล้วแช่ตู้เย็น",
+                            "ค. ปอกเปลือกทิ้งไว้ในห้องที่มีอากาศร้อน",
+                            "ง. แช่น้ำไว้ตลอดเวลาในกะละมัง"
+                        ],
+                        correctIndex: 1,
+                        hint: "ผลไม้สดเมื่อปอกหรือต้องการเก็บไว้รับประทานหลายวัน การเก็บในที่เย็นอย่างเหมาะสมจะช่วยรักษาความชุ่มฉ่ำและรสชาติได้ดีที่สุดนะ!"
+                    }
+                ]
+            },
+            {
+                id: 7,
+                title: "ข้าวเจ้าอร่อยลือเรื่อง",
+                subtitle: "ภารกิจ: ของดีเมืองพิจิตร วิเคราะห์คุณภาพข้าวเจ้าพิจิตร",
+                landmarkName: "๗. ข้าวเจ้าอร่อยลือเรื่อง",
+                themeColor: "#f59e0b",
+                mapPos: { x: 10, z: 9 },
+                svgIcon: `<svg viewBox="0 0 100 100" class="w-full h-full">
+                    <path d="M22 58 Q50 88 78 58 Z" fill="#0284c7"/>
+                    <path d="M26 58 Q50 38 74 58 Z" fill="#ffffff"/>
+                    <path d="M68 25 Q82 40 75 65" stroke="#eab308" stroke-width="4" fill="none"/>
+                    <ellipse cx="74" cy="30" rx="4" ry="7" fill="#facc15"/>
+                    <ellipse cx="78" cy="40" rx="4" ry="7" fill="#facc15"/>
+                </svg>`,
+                passage: `
+                    <p><strong>“ข้าวเจ้าพิจิตร”</strong> เป็นข้าวคุณภาพดีที่ปลูกในพื้นที่ชลประทานของจังหวัดพิจิตร เมล็ดข้าวมีความยาว เรียวสวย หุงสุกแล้วนุ่ม หอม และอร่อย ในงาน <strong>“เทศกาลข้าวเจ้าพิจิตร”</strong> ชุมชนจึงจัดกิจกรรมจำหน่ายข้าวเจ้าและผลิตภัณฑ์จากข้าว เช่น ข้าวสาร ข้าวกล้อง ข้าวแต๋น และข้าวเกรียบ เพื่อส่งเสริมรายได้ให้กับเกษตรกร</p>
+                `,
+                extraHtml: `
+                    <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3 text-xs sm:text-sm">
+                        <div class="font-bold text-amber-900 mb-1">🌾 ข้อมูลน่ารู้ : ข้าวเจ้าพิจิตร</div>
+                        <ul class="list-disc pl-5 space-y-1 text-slate-700">
+                            <li>เป็นข้าวเจ้าคุณภาพดีของจังหวัดพิจิตร เมล็ดขาว เรียวยาว หุงสุกแล้วนุ่ม หอม และอร่อย</li>
+                            <li>ปลูกได้ดีในพื้นที่ชลประทานที่มีน้ำเพียงพอ</li>
+                            <li>มีผลิตภัณฑ์แปรรูปหลากหลาย เช่น ข้าวกล้อง ข้าวแต๋น ข้าวเกรียบ</li>
+                        </ul>
+                    </div>
+                `,
+                questions: [
+                    {
+                        skill: 1,
+                        text: "ใจความสำคัญของบทอ่านนี้คืออะไร?",
+                        choices: [
+                            "ก. วิธีการหุงข้าวเจ้าให้อร่อยและนุ่ม",
+                            "ข. การจัดกิจกรรมดนตรีในงานเทศกาล",
+                            "ค. คุณภาพและความสำคัญของข้าวเจ้าพิจิตร",
+                            "ง. ประวัติการสร้างระบบชลประทานในภาคเหนือ"
+                        ],
+                        correctIndex: 2,
+                        hint: "ลองอ่านภาพรวมทั้งหมด บทความนี้ต้องการบอกเล่าเรื่องใดเกี่ยวกับข้าวของจังหวัดพิจิตร?"
+                    },
+                    {
+                        skill: 2,
+                        text: "เหตุใดข้าวเจ้าพิจิตรจึงมีคุณภาพดี?",
+                        choices: [
+                            "ก. เพราะมีการแปรรูปเป็นผลิตภัณฑ์หลายชนิด",
+                            "ข. เพราะปลูกในพื้นที่ชลประทานที่มีน้ำเพียงพอ",
+                            "ค. เพราะเป็นข้าวที่ได้รับความนิยมจากคนทั่วไป",
+                            "ง. เพราะขายในราคาที่ถูกกว่าข้าวชนิดอื่น"
+                        ],
+                        correctIndex: 1,
+                        hint: "ค้นหาคำตอบในประโยคแรกของบทอ่าน หรือข้อที่ ๒ ในกล่องข้อมูลน่ารู้ได้เลย!"
+                    },
+                    {
+                        skill: 3,
+                        text: "นักเรียนควรปฏิบัติอย่างไรเพื่อช่วยสนับสนุนเกษตรกรผู้ปลูกข้าวเจ้าพิจิตร?",
+                        choices: [
+                            "ก. เลือกซื้อข้าวเจ้าพิจิตรหรือผลิตภัณฑ์แปรรูปจากข้าวในท้องถิ่น",
+                            "ข. ซื้อเฉพาะข้าวที่นำเข้าจากต่างประเทศเท่านั้น",
+                            "ค. หยุดรับประทานข้าวเพื่อประหยัดค่าใช้จ่าย",
+                            "ง. วิจารณ์ราคาข้าวของเกษตรกรว่าแพงเกินไป"
+                        ],
+                        correctIndex: 0,
+                        hint: "การอุดหนุนสินค้าและผลิตภัณฑ์แปรรูปของชุมชนเป็นการช่วยสร้างรายได้ให้เกษตรกรโดยตรงจ้ะ!"
+                    }
+                ]
+            },
+            {
+                id: 8,
+                title: "ตำนานเมืองชาละวัน",
+                subtitle: "ภารกิจสุดท้าย: ไขตำนานแห่งแม่น้ำน่าน พิชิตกุญแจดอกที่ ๘",
+                landmarkName: "๘. ถ้ำชาละวัน",
+                themeColor: "#10b981",
+                mapPos: { x: -1, z: 11 },
+                svgIcon: `<svg viewBox="0 0 100 100" class="w-full h-full">
+                    <path d="M12 80 Q25 32 50 32 Q75 32 88 80 Z" fill="#475569"/>
+                    <path d="M28 80 Q50 48 72 80 Z" fill="#0f172a"/>
+                    <ellipse cx="50" cy="68" rx="18" ry="10" fill="#16a34a"/>
+                    <circle cx="43" cy="63" r="3" fill="#fef08a"/>
+                    <circle cx="57" cy="63" r="3" fill="#fef08a"/>
+                    <path d="M36 72 L40 76 L44 72 L48 76 L52 72 L56 76 L60 72" stroke="#ffffff" stroke-width="2" fill="none"/>
+                </svg>`,
+                passage: `
+                    <p><strong>“ตำนานเมืองชาละวัน”</strong> เป็นเรื่องเล่าขานของจังหวัดพิจิตร เกี่ยวกับ <strong>“ชาละวัน”</strong> จระเข้ใหญ่ที่มีอิทธิฤทธิ์และดุร้าย อาศัยอยู่ในแม่น้ำน่าน สร้างความเดือดร้อนให้แก่ชาวบ้าน จนกระทั่ง <strong>“ขุนไกร” (ไกรทอง)</strong> วีรบุรุษผู้มีความกล้าหาญ ได้ต่อสู้และปราบชาละวันได้สำเร็จ ตำนานนี้สะท้อนถึงความกล้าหาญและการเสียสละเพื่อปกป้องชุมชน</p>
+                `,
+                extraHtml: `
+                    <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3 text-xs sm:text-sm">
+                        <div class="font-bold text-emerald-900 mb-1">🐊 ข้อมูลน่ารู้ : ตำนานชาละวัน</div>
+                        <ul class="list-disc pl-5 space-y-1 text-slate-700">
+                            <li>ชาละวันเป็นจระเข้ใหญ่ที่มีอิทธิฤทธิ์ อาศัยอยู่ในแม่น้ำน่าน</li>
+                            <li>ขุนไกร (ไกรทอง) เป็นวีรบุรุษผู้กล้าหาญที่ปราบชาละวันเพื่อช่วยชาวเมือง</li>
+                            <li>เป็นตำนานสำคัญของจังหวัดพิจิตรที่เล่าต่อกันมายาวนาน</li>
+                        </ul>
+                    </div>
+                `,
+                questions: [
+                    {
+                        skill: 1,
+                        text: "ใจความสำคัญของบทอ่านนี้คืออะไร?",
+                        choices: [
+                            "ก. ที่มาของการตั้งชื่อจังหวัดพิจิตร",
+                            "ข. เรื่องราวการต่อสู้ของขุนไกรกับชาละวันเพื่อปกป้องชุมชน",
+                            "ค. วิธีการเลี้ยงจระเข้ในแม่น้ำน่าน",
+                            "ง. การสร้างบ้านเรือนริมแม่น้ำในอดีต"
+                        ],
+                        correctIndex: 1,
+                        hint: "ตัวละครหลักในตำนานนี้คือใคร และเกิดเหตุการณ์สำคัญอะไรขึ้นในแม่น้ำน่าน?"
+                    },
+                    {
+                        skill: 2,
+                        text: "เหตุใดชาละวันจึงสร้างความเดือดร้อนให้แก่ชาวบ้าน?",
+                        choices: [
+                            "ก. เพราะชาละวันดุร้ายและเป็นจระเข้ใหญ่ที่มีอิทธิฤทธิ์",
+                            "ข. เพราะชาวบ้านลงไปจับจระเข้ในถ้ำก่อน",
+                            "ค. เพราะแม่น้ำน่านเกิดน้ำท่วมใหญ่",
+                            "ง. เพราะชาละวันแย่งพืชผลทางการเกษตรของชาวบ้าน"
+                        ],
+                        correctIndex: 0,
+                        hint: "ลองอ่านประโยคที่สองของบทอ่านดูสิว่า บรรยายลักษณะของชาละวันไว้อย่างไร!"
+                    },
+                    {
+                        skill: 3,
+                        text: "นักเรียนสามารถนำข้อคิดจากตำนานเมืองชาละวันไปใช้ในชีวิตประจำวันได้อย่างไร?",
+                        choices: [
+                            "ก. มีความกล้าหาญและเสียสละเพื่อช่วยเหลือส่วนรวม",
+                            "ข. ใช้กำลังเอาชนะผู้อื่นเมื่อเกิดความขัดแย้ง",
+                            "ค. หลีกเลี่ยงการช่วยเหลือผู้อื่นเมื่อเกิดปัญหา",
+                            "ง. ลงไปเล่นน้ำในแม่น้ำลึกเพียงลำพังเพื่อทดสอบความกล้า"
+                        ],
+                        correctIndex: 0,
+                        hint: "ดูประโยคสุดท้ายของบทอ่านที่บอกว่า ตำนานนี้สะท้อนถึงคุณธรรมข้อใด!"
+                    }
+                ]
+            }
+        ];
+
+        /**
+         * =====================================================================
+         * ส่วนที่ 2: ฟังก์ชันแปลงเลขไทยและตัวช่วยจัดการสถานะเกม
+         * =====================================================================
+         */
+        function toThaiNum(num) {
+            const thaiDigits = ['๐', '๑', '๒', '๓', '๔', '๕', '๖', '๗', '๘', '๙'];
+            return String(num).replace(/\d/g, d => thaiDigits[d]);
+        }
+
+        const STORAGE_KEY = 'phichit_3d_reader_quest_v1';
+
+        let gameState = {
+            playerName: '',
+            avatar: 'boy',
+            unlockedStage: 1,
+            completedStages: [], // เก็บ id ของด่านที่ผ่านแล้ว (ได้กุญแจ)
+            stageScores: {},     // { 1: 3, 2: 2, ... }
+            skillScores: { 1: 0, 2: 0, 3: 0 }, // คะแนนสูงสุดแยกตามทักษะ
+            soundEnabled: true
+        };
+
+        let activeStageId = null;
+        let currentAnswers = [null, null, null];
+        let isAvatarWalking = false;
+
+        function loadGameState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    gameState = { ...gameState, ...parsed };
+                }
+            } catch (e) {
+                console.warn('LocalStorage unavailable:', e);
+            }
+        }
+
+        function saveGameState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
+            } catch (e) {
+                console.warn('Could not save state:', e);
+            }
+        }
+
+        /**
+         * =====================================================================
+         * ส่วนที่ 3: ระบบเสียงสังเคราะห์ Web Audio API (ไม่ต้องพึ่งไฟล์ภายนอก)
+         * =====================================================================
+         */
+        const AudioEngine = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+            playTone(freq, type, duration, delay = 0, vol = 0.15) {
+                if (!gameState.soundEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(this.ctx.currentTime + delay);
+                osc.stop(this.ctx.currentTime + delay + duration);
+            },
+            click() {
+                this.playTone(620, 'sine', 0.08, 0, 0.12);
+            },
+            step() {
+                this.playTone(260, 'triangle', 0.07, 0, 0.08);
+            },
+            correct() {
+                this.playTone(523.25, 'sine', 0.15, 0, 0.16);
+                this.playTone(659.25, 'sine', 0.22, 0.1, 0.16);
+            },
+            wrong() {
+                this.playTone(240, 'sawtooth', 0.18, 0, 0.1);
+                this.playTone(190, 'sawtooth', 0.24, 0.12, 0.1);
+            },
+            keyFanfare() {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((n, i) => this.playTone(n, 'triangle', 0.3, i * 0.11, 0.2));
+            },
+            victory() {
+                const melody = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50];
+                melody.forEach((n, i) => this.playTone(n, 'sine', 0.35, i * 0.14, 0.22));
+            }
+        };
+
+        function toggleSound() {
+            gameState.soundEnabled = !gameState.soundEnabled;
+            saveGameState();
+            updateSoundButtonUI();
+            if (gameState.soundEnabled) AudioEngine.click();
+        }
+
+        function updateSoundButtonUI() {
+            const btn = document.getElementById('sound-toggle-btn');
+            if (!btn) return;
+            if (gameState.soundEnabled) {
+                btn.innerHTML = '🔊 เสียง: เปิด';
+                btn.className = 'btn-game bg-emerald-500 text-white font-bold px-3 py-2 rounded-2xl border-2 border-emerald-300 text-xs sm:text-sm shadow';
+            } else {
+                btn.innerHTML = '🔇 เสียง: ปิด';
+                btn.className = 'btn-game bg-slate-500 text-white font-bold px-3 py-2 rounded-2xl border-2 border-slate-300 text-xs sm:text-sm shadow';
+            }
+        }
+
+        /**
+         * =====================================================================
+         * ส่วนที่ 4: สร้างภาพ SVG มาสคอตชาละวันน่ารักถือหนังสือและแว่นขยาย
+         * =====================================================================
+         */
+        function getChalawanMascotSVG() {
+            return `
+            <svg viewBox="0 0 140 140" class="w-full h-full drop-shadow-md">
+                <!-- หางจระเข้ -->
+                <path d="M22 102 Q8 92 16 78 Q28 88 35 96 Z" fill="#16a34a" stroke="#14532d" stroke-width="2.5"/>
+                <!-- ลำตัว -->
+                <ellipse cx="68" cy="95" rx="34" ry="28" fill="#22c55e" stroke="#14532d" stroke-width="2.5"/>
+                <!-- ท้องสีเหลืองอ่อน -->
+                <ellipse cx="72" cy="98" rx="22" ry="20" fill="#fef08a"/>
+                <!-- หัวชาละวัน -->
+                <ellipse cx="66" cy="54" rx="34" ry="25" fill="#22c55e" stroke="#14532d" stroke-width="2.5"/>
+                <!-- ปากจระเข้ด้านบน -->
+                <path d="M72 52 Q112 46 116 60 Q112 72 72 68 Z" fill="#4ade80" stroke="#14532d" stroke-width="2.5"/>
+                <!-- รูจมูก -->
+                <circle cx="106" cy="54" r="2.2" fill="#14532d"/>
+                <circle cx="111" cy="55" r="2.2" fill="#14532d"/>
+                <!-- ฟันน่ารัก -->
+                <polygon points="84,68 87,74 90,68" fill="#ffffff"/>
+                <polygon points="96,67 99,73 102,67" fill="#ffffff"/>
+                <!-- ดวงตาโตสดใส -->
+                <circle cx="58" cy="40" r="10" fill="#ffffff" stroke="#14532d" stroke-width="2.5"/>
+                <circle cx="60" cy="40" r="5" fill="#0f172a"/>
+                <circle cx="62" cy="38" r="2" fill="#ffffff"/>
+                <circle cx="77" cy="41" r="9" fill="#ffffff" stroke="#14532d" stroke-width="2.5"/>
+                <circle cx="79" cy="41" r="4.5" fill="#0f172a"/>
+                <circle cx="81" cy="39" r="1.8" fill="#ffffff"/>
+                <!-- หมวกนักสำรวจสีส้ม -->
+                <path d="M40 31 Q62 12 84 31 Z" fill="#f97316" stroke="#9a3412" stroke-width="2"/>
+                <ellipse cx="62" cy="31" rx="28" ry="5" fill="#ea580c"/>
+                <!-- หนังสือในมือซ้าย -->
+                <rect x="26" y="82" width="32" height="24" rx="4" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2" transform="rotate(-10 26 82)"/>
+                <rect x="30" y="84" width="24" height="18" rx="2" fill="#ffffff" transform="rotate(-10 26 82)"/>
+                <!-- แว่นขยายในมือขวา -->
+                <line x1="96" y1="95" x2="112" y2="112" stroke="#78350f" stroke-width="5" stroke-linecap="round"/>
+                <circle cx="90" cy="88" r="13" fill="#bae6fd" stroke="#d97706" stroke-width="4"/>
+                <path d="M84 83 Q88 80 92 83" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round"/>
+            </svg>`;
+        }
+
+        /**
+         * =====================================================================
+         * ส่วนที่ 5: สร้างโลก 3 มิติ Isometric ด้วย Three.js
+         * จำลองแผนที่เมืองพิจิตร: แม่น้ำ สะพานไม้ ดอกบัว นาข้าว สวนส้มโอ วัด ถ้ำชาละวัน
+         * =====================================================================
+         */
+        let scene, camera, renderer, controls;
+        let playerMesh, waterMesh, lotusGroup, pomeloGroup, stageMeshes = {};
+        let walkQueue = [];
+        let currentAvatarPos = new THREE.Vector3(-11, 0.8, 8);
+        const defaultCamPos = new THREE.Vector3(0, 26, 26);
+        const defaultCamTarget = new THREE.Vector3(0, 0, 1);
+
+        // จุดเส้นทางเดินเชื่อมระหว่างด่าน 1 ถึง 8
+        const BOARD_WAYPOINTS = [
+            new THREE.Vector3(-11, 0.65, 8),   // ด่าน 1: ถิ่นประสูติพระเจ้าเสือ
+            new THREE.Vector3(-13, 0.65, 0),   // จุดเชื่อมฝั่งซ้าย
+            new THREE.Vector3(-12, 0.65, -7),  // ด่าน 2: แข่งเรือยาว
+            new THREE.Vector3(-6, 0.65, -10),  // สะพานบนซ้าย
+            new THREE.Vector3(0, 0.65, -11),   // ด่าน 3: หลวงพ่อเงิน
+            new THREE.Vector3(0, 0.65, -4),    // สะพานเข้าบึงสีไฟ
+            new THREE.Vector3(0, 0.65, 0),     // ด่าน 4: บึงสีไฟ (กลางบอร์ด)
+            new THREE.Vector3(6, 0.65, -5),    // สะพานไปวัดท่าหลวง
+            new THREE.Vector3(11, 0.65, -8),   // ด่าน 5: หลวงพ่อเพชร วัดท่าหลวง
+            new THREE.Vector3(13, 0.65, 1),    // ด่าน 6: สวนส้มโอท่าข่อย
+            new THREE.Vector3(10, 0.65, 9),    // ด่าน 7: ทุ่งนาข้าวเจ้าพิจิตร
+            new THREE.Vector3(4, 0.65, 10),    // สะพานล่างขวา
+            new THREE.Vector3(-1, 0.65, 11)    // ด่าน 8: ถ้ำชาละวัน
+        ];
+
+        const STAGE_TO_WAYPOINT_INDEX = {
+            1: 0,
+            2: 2,
+            3: 4,
+            4: 6,
+            5: 8,
+            6: 9,
+            7: 10,
+            8: 12
+        };
+
+        function init3DWorld() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x7dd3fc);
+            scene.fog = new THREE.FogExp2(0x7dd3fc, 0.011);
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.copy(defaultCamPos);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // ระบบหมุนและซูมแผนที่
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.target.copy(defaultCamTarget);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.07;
+            controls.maxPolarAngle = Math.PI / 2.25;
+            controls.minPolarAngle = Math.PI / 8;
+            controls.minDistance = 12;
+            controls.maxDistance = 48;
+
+            // แสงสว่างสดใสสไตล์เกมผจญภัย
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+            dirLight.position.set(18, 32, 16);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 5;
+            dirLight.shadow.camera.far = 80;
+            const d = 22;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            buildBoardBase();
+            buildRiversAndWater();
+            buildBoardPathAndBridges();
+            buildPhichitLandmarks();
+            buildPlayerAvatar();
+
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('pointerdown', onCanvasClick);
+        }
+
+        function buildBoardBase() {
+            // ฐานกระดาน 3D สีเขียวชอุ่มพร้อมขอบไม้หนาเหมือนกระดานเกมจริง
+            const boardGeo = new THREE.BoxGeometry(34, 1.4, 28);
+            const boardMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.7 });
+            const board = new THREE.Mesh(boardGeo, boardMat);
+            board.position.y = -0.7;
+            board.receiveShadow = true;
+            scene.add(board);
+
+            // ขอบกระดานสีน้ำตาลไม้
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 });
+            const topRim = new THREE.Mesh(new THREE.BoxGeometry(35, 1.8, 0.6), frameMat);
+            topRim.position.set(0, -0.6, -14.2);
+            scene.add(topRim);
+
+            const botRim = new THREE.Mesh(new THREE.BoxGeometry(35, 1.8, 0.6), frameMat);
+            botRim.position.set(0, -0.6, 14.2);
+            scene.add(botRim);
+
+            const leftRim = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.8, 29), frameMat);
+            leftRim.position.set(-17.2, -0.6, 0);
+            scene.add(leftRim);
+
+            const rightRim = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.8, 29), frameMat);
+            rightRim.position.set(17.2, -0.6, 0);
+            scene.add(rightRim);
+        }
+
+        function buildRiversAndWater() {
+            const waterMat = new THREE.MeshStandardMaterial({
+                color: 0x0ea5e9,
+                roughness: 0.2,
+                metalness: 0.1
+            });
+
+            // บึงสีไฟกลางแผนที่
+            const lakeGeo = new THREE.CylinderGeometry(5.5, 5.5, 0.25, 32);
+            waterMesh = new THREE.Mesh(lakeGeo, waterMat);
+            waterMesh.position.set(0, 0.05, -0.5);
+            waterMesh.receiveShadow = true;
+            scene.add(waterMesh);
+
+            // แม่น้ำน่านไหลคดเคี้ยวซ้ายไปขวา
+            const riverCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-16.5, 0.04, -3),
+                new THREE.Vector3(-8, 0.04, -4),
+                new THREE.Vector3(0, 0.04, -0.5),
+                new THREE.Vector3(8, 0.04, -3.5),
+                new THREE.Vector3(16.5, 0.04, -3)
+            ]);
+            const riverPoints = riverCurve.getPoints(40);
+            for (let i = 0; i < riverPoints.length - 1; i++) {
+                const p1 = riverPoints[i];
+                const p2 = riverPoints[i + 1];
+                const dist = p1.distanceTo(p2);
+                const seg = new THREE.Mesh(new THREE.BoxGeometry(dist + 0.4, 0.22, 2.5), waterMat);
+                seg.position.copy(p1).lerp(p2, 0.5);
+                seg.lookAt(p2);
+                seg.rotateY(Math.PI / 2);
+                seg.receiveShadow = true;
+                scene.add(seg);
+            }
+
+            // ลำธารน้ำตกด้านล่างซ้ายใกล้ถ้ำชาละวัน
+            const stream = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 13), waterMat);
+            stream.position.set(-6.5, 0.04, 7.2);
+            stream.rotation.y = 0.28;
+            stream.receiveShadow = true;
+            scene.add(stream);
+        }
+
+        function buildBoardPathAndBridges() {
+            const curve = new THREE.CatmullRomCurve3(BOARD_WAYPOINTS);
+            const pathPoints = curve.getPoints(95);
+            const tileColors = [0xfef08a, 0xf87171, 0x38bdf8, 0xa78bfa, 0x34d399];
+
+            pathPoints.forEach((pt, idx) => {
+                // แผ่นทางเดินสีครีม
+                const tile = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.95, 1.0, 0.24, 16),
+                    new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.6 })
+                );
+                tile.position.set(pt.x, 0.12, pt.z);
+                tile.receiveShadow = true;
+                scene.add(tile);
+
+                // จุดสีสันบนทางเดินตามแบบบอร์ดเกมต้นฉบับ
+                if (idx % 3 === 0) {
+                    const dotColor = tileColors[(idx / 3) % tileColors.length];
+                    const dot = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.45, 0.45, 0.26, 16),
+                        new THREE.MeshStandardMaterial({ color: dotColor })
+                    );
+                    dot.position.set(pt.x, 0.13, pt.z);
+                    scene.add(dot);
+                }
+            });
+
+            // สร้างสะพานไม้ 4 จุดข้ามแม่น้ำ
+            const bridgeLocations = [
+                { x: -6.5, z: -4.2, rot: 0.4 },
+                { x: 5.5, z: -4.2, rot: -0.4 },
+                { x: -6.5, z: 6.5, rot: 0.3 },
+                { x: 5.5, z: 7.5, rot: -0.3 }
+            ];
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+            bridgeLocations.forEach(b => {
+                const bridge = new THREE.Group();
+                const deck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 1.8), woodMat);
+                deck.position.y = 0.45;
+                deck.castShadow = true;
+                bridge.add(deck);
+
+                const rail1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 0.15), woodMat);
+                rail1.position.set(0, 0.72, 0.8);
+                bridge.add(rail1);
+
+                const rail2 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 0.15), woodMat);
+                rail2.position.set(0, 0.72, -0.8);
+                bridge.add(rail2);
+
+                bridge.position.set(b.x, 0, b.z);
+                bridge.rotation.y = b.rot;
+                scene.add(bridge);
+            });
+        }
+
+        function createTree(x, z, scale = 1) {
+            const tree = new THREE.Group();
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.22 * scale, 0.32 * scale, 1.4 * scale, 8),
+                new THREE.MeshStandardMaterial({ color: 0x78350f })
+            );
+            trunk.position.y = 0.7 * scale;
+            trunk.castShadow = true;
+            tree.add(trunk);
+
+            const foliageMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 });
+            const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1 * scale), foliageMat);
+            c1.position.y = 1.9 * scale;
+            c1.castShadow = true;
+            tree.add(c1);
+
+            const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8 * scale), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
+            c2.position.set(0.4 * scale, 2.3 * scale, 0.2 * scale);
+            tree.add(c2);
+
+            tree.position.set(x, 0, z);
+            scene.add(tree);
+            return tree;
+        }
+
+        function buildPhichitLandmarks() {
+            // สร้างฐานวงกลมของแต่ละด่านทั้ง 8 ด่าน
+            STAGES_DATA.forEach(stage => {
+                const group = new THREE.Group();
+                group.position.set(stage.mapPos.x, 0, stage.mapPos.z);
+
+                const pad = new THREE.Mesh(
+                    new THREE.CylinderGeometry(2.1, 2.3, 0.35, 24),
+                    new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 })
+                );
+                pad.position.y = 0.17;
+                pad.receiveShadow = true;
+                pad.userData = { stageId: stage.id };
+                group.add(pad);
+
+                const ring = new THREE.Mesh(
+                    new THREE.TorusGeometry(2.15, 0.14, 12, 32),
+                    new THREE.MeshStandardMaterial({ color: stage.themeColor })
+                );
+                ring.rotation.x = Math.PI / 2;
+                ring.position.y = 0.35;
+                group.add(ring);
+
+                scene.add(group);
+                stageMeshes[stage.id] = group;
+            });
+
+            // 1. อนุสาวรีย์/ป้อมโบราณ ด่านที่ 1 (ซ้ายล่าง)
+            const monument1 = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.6, 0.9, 2.4, 8),
+                new THREE.MeshStandardMaterial({ color: 0xb91c1c })
+            );
+            monument1.position.set(-13.5, 1.2, 9.5);
+            monument1.castShadow = true;
+            scene.add(monument1);
+
+            // 2. ศาลาท่าน้ำและเรือยาว ด่านที่ 2 (ซ้ายบน)
+            const pavilion2 = new THREE.Group();
+            const roof2 = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.2, 4), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+            roof2.position.y = 2.2;
+            roof2.rotation.y = Math.PI / 4;
+            pavilion2.add(roof2);
+            const floor2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.3, 2.4), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+            floor2.position.y = 1.1;
+            pavilion2.add(floor2);
+            pavilion2.position.set(-14, 0, -9.5);
+            scene.add(pavilion2);
+
+            // เรือยาวในแม่น้ำ
+            const boat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.35, 0.7), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+            boat.position.set(-10.5, 0.25, -3.8);
+            boat.rotation.y = 0.2;
+            scene.add(boat);
+
+            // 3. วิหารหลวงพ่อเงิน ด่านที่ 3 (บนกลาง)
+            const temple3 = new THREE.Group();
+            const base3 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 2.2), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+            base3.position.y = 0.7;
+            temple3.add(base3);
+            const roof3 = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.5, 4), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+            roof3.position.y = 2.1;
+            roof3.rotation.y = Math.PI / 4;
+            temple3.add(roof3);
+            temple3.position.set(0, 0, -13.2);
+            scene.add(temple3);
+
+            // 4. บึงสีไฟ + ดอกบัวหลวงสีชมพู + ศาลากลางน้ำ (ด่านที่ 4 กลางแผนที่)
+            lotusGroup = new THREE.Group();
+            const lotusCoords = [[-2.4, -1.2], [2.5, -1.5], [-1.8, 1.6], [2.2, 1.4], [-3.2, 0.3]];
+            lotusCoords.forEach(([lx, lz]) => {
+                const lotus = new THREE.Group();
+                const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+                lotus.add(pad);
+                const flower = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.55, 8), new THREE.MeshStandardMaterial({ color: 0xf472b6 }));
+                flower.position.y = 0.3;
+                lotus.add(flower);
+                lotus.position.set(lx, 0.2, lz);
+                lotusGroup.add(lotus);
+            });
+            scene.add(lotusGroup);
+
+            // 5. พระอุโบสถวัดท่าหลวง หลวงพ่อเพชร ด่านที่ 5 (ขวาบน)
+            const temple5 = new THREE.Group();
+            const base5 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 2.2), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+            base5.position.y = 0.75;
+            temple5.add(base5);
+            const roof5 = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1.6, 4), new THREE.MeshStandardMaterial({ color: 0xeab308 }));
+            roof5.position.y = 2.2;
+            roof5.rotation.y = Math.PI / 4;
+            temple5.add(roof5);
+            temple5.position.set(13.2, 0, -10.5);
+            scene.add(temple5);
+
+            // 6. สวนส้มโอพันธุ์ท่าข่อย ด่านที่ 6 (ขวากลาง)
+            pomeloGroup = new THREE.Group();
+            const pomeloTree = createTree(15.2, -1.2, 1.25);
+            // ลูกส้มโอห้อยบนต้น
+            const pomeloMat = new THREE.MeshStandardMaterial({ color: 0xa3e635 });
+            [[-0.6, 2.0, 0.8], [0.7, 2.2, 0.6], [0.1, 1.7, 1.0], [-0.4, 2.5, -0.5]].forEach(([px, py, pz]) => {
+                const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), pomeloMat);
+                fruit.position.set(15.2 + px, py, -1.2 + pz);
+                pomeloGroup.add(fruit);
+            });
+            scene.add(pomeloGroup);
+
+            // 7. ทุ่งนาข้าวเจ้าสีทอง ด่านที่ 7 (ขวาล่าง)
+            const riceField = new THREE.Mesh(
+                new THREE.BoxGeometry(4.5, 0.25, 3.5),
+                new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.8 })
+            );
+            riceField.position.set(13.5, 0.12, 6.2);
+            scene.add(riceField);
+            for (let rx = 11.8; rx <= 15.2; rx += 0.85) {
+                for (let rz = 4.9; rz <= 7.5; rz += 0.85) {
+                    const stalk = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.25, 0.9, 6),
+                        new THREE.MeshStandardMaterial({ color: 0xeab308 })
+                    );
+                    stalk.position.set(rx, 0.65, rz);
+                    scene.add(stalk);
+                }
+            }
+
+            // 8. ถ้ำชาละวันและจระเข้เขียว ด่านที่ 8 (กลางล่าง)
+            const caveGroup = new THREE.Group();
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
+            const caveArch = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.85, 8, 16, Math.PI), rockMat);
+            caveArch.position.set(-1, 0.3, 8.2);
+            caveArch.castShadow = true;
+            caveGroup.add(caveArch);
+
+            // ตัวจระเข้ชาละวันโผล่หน้าถ้ำ
+            const crocMat = new THREE.MeshStandardMaterial({ color: 0x16a34a });
+            const crocBody = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 2.8), crocMat);
+            crocBody.position.set(-1, 0.35, 8.6);
+            caveGroup.add(crocBody);
+
+            const crocSnout = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.35, 1.3), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
+            crocSnout.position.set(-1, 0.32, 10.2);
+            caveGroup.add(crocSnout);
+            scene.add(caveGroup);
+
+            // ต้นไม้ประดับรอบแผนที่
+            [
+                [-15, 4], [-15, -4], [-7, -12], [6, -12], [15, -6],
+                [15, 11], [-14, 12], [-4, 12], [5, 12]
+            ].forEach(([tx, tz]) => createTree(tx, tz, 0.95));
+        }
+
+        function buildPlayerAvatar() {
+            if (playerMesh) scene.remove(playerMesh);
+            playerMesh = new THREE.Group();
+
+            const isGirl = gameState.avatar === 'girl';
+            const shirtColor = isGirl ? 0xec4899 : 0x0284c7;
+
+            // ลำตัว
+            const body = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.42, 0.55, 1.1, 16),
+                new THREE.MeshStandardMaterial({ color: shirtColor })
+            );
+            body.position.y = 0.75;
+            body.castShadow = true;
+            playerMesh.add(body);
+
+            // ศีรษะ
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(0.48, 20, 20),
+                new THREE.MeshStandardMaterial({ color: 0xfde68a })
+            );
+            head.position.y = 1.62;
+            head.castShadow = true;
+            playerMesh.add(head);
+
+            // หมวกนักสำรวจ
+            const hatBrim = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.72, 0.72, 0.1, 20),
+                new THREE.MeshStandardMaterial({ color: 0xd97706 })
+            );
+            hatBrim.position.y = 1.98;
+            playerMesh.add(hatBrim);
+
+            const hatTop = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.38, 0.48, 0.38, 20),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+            );
+            hatTop.position.y = 2.18;
+            playerMesh.add(hatTop);
+
+            // ลูกศรชี้ตำแหน่งตัวผู้เล่นด้านบน
+            const pointer = new THREE.Mesh(
+                new THREE.ConeGeometry(0.25, 0.5, 4),
+                new THREE.MeshStandardMaterial({ color: 0xef4444 })
+            );
+            pointer.rotation.x = Math.PI;
+            pointer.position.y = 2.85;
+            playerMesh.add(pointer);
+
+            // วางตำแหน่งตัวละครที่ด่านปลดล็อกล่าสุด
+            const startStage = Math.min(gameState.unlockedStage, 8);
+            const wpIdx = STAGE_TO_WAYPOINT_INDEX[startStage] || 0;
+            currentAvatarPos.copy(BOARD_WAYPOINTS[wpIdx]);
+            playerMesh.position.copy(currentAvatarPos);
+            scene.add(playerMesh);
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function resetCameraView() {
+            AudioEngine.click();
+            camera.position.copy(defaultCamPos);
+            controls.target.copy(defaultCamTarget);
+            controls.update();
+        }
+
+        // ตรวจจับการคลิกบนวัตถุฐานด่านใน 3D
+        const raycaster = new THREE.Raycaster();
+        const pointerVec = new THREE.Vector2();
+        function onCanvasClick(event) {
+            if (isAvatarWalking) return;
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointerVec.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            pointerVec.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointerVec, camera);
+
+            const meshes = Object.values(stageMeshes).map(g => g.children[0]);
+            const intersects = raycaster.intersectObjects(meshes);
+            if (intersects.length > 0) {
+                const clickedStageId = intersects[0].object.userData.stageId;
+                if (clickedStageId) {
+                    handleStageSelection(clickedStageId);
+                }
+            }
+        }
+
+        /**
+         * =====================================================================
+         * ส่วนที่ 6: ป้ายลอยของด่านทั้ง 8 บนหน้าจอ 3D และการเดินตัวละคร
+         * =====================================================================
+         */
+        function renderStagePinsDOM() {
+            const layer = document.getElementById('pins-layer');
+            layer.innerHTML = '';
+            STAGES_DATA.forEach(stage => {
+                const isUnlocked = stage.id <= gameState.unlockedStage;
+                const isCompleted = gameState.completedStages.includes(stage.id);
+
+                const pin = document.createElement('button');
+                pin.id = `stage-pin-${stage.id}`;
+                pin.type = 'button';
+                pin.onclick = () => handleStageSelection(stage.id);
+
+                let statusIcon = '🔒';
+                let badgeBg = 'bg-slate-700/90 text-slate-200 border-slate-400';
+                if (isCompleted) {
+                    statusIcon = '🔑';
+                    badgeBg = 'bg-amber-500 text-white border-yellow-200';
+                } else if (isUnlocked) {
+                    statusIcon = '⭐';
+                    badgeBg = 'bg-emerald-600 text-white border-emerald-200 animate-pulse';
+                }
+
+                pin.className = `stage-pin flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl border-2 shadow-lg text-xs sm:text-sm font-bold whitespace-nowrap ${badgeBg}`;
+                pin.innerHTML = `
+                    <span>${statusIcon}</span>
+                    <span>${stage.landmarkName}</span>
+                `;
+                layer.appendChild(pin);
+            });
+        }
+
+        function updateStagePinsScreenPosition() {
+            if (!camera) return;
+            STAGES_DATA.forEach(stage => {
+                const pin = document.getElementById(`stage-pin-${stage.id}`);
+                if (!pin) return;
+                const pos = new THREE.Vector3(stage.mapPos.x, 1.3, stage.mapPos.z);
+                pos.project(camera);
+
+                if (pos.z > 1) {
+                    pin.style.display = 'none';
+                } else {
+                    pin.style.display = 'flex';
+                    const x = (pos.x * 0.5 + 0.5) * window.innerWidth;
+                    const y = (-(pos.y * 0.5) + 0.5) * window.innerHeight;
+                    pin.style.left = `${x}px`;
+                    pin.style.top = `${y}px`;
+                }
+            });
+        }
+
+        function handleStageSelection(stageId) {
+            if (isAvatarWalking) return;
+            AudioEngine.click();
+
+            if (stageId > gameState.unlockedStage) {
+                AudioEngine.wrong();
+                setHudSpeech(`ด่านที่ ${toThaiNum(stageId)} ยังล็อกอยู่จ้า! ต้องผ่านด่านที่ ${toThaiNum(gameState.unlockedStage)} เพื่อรับกุญแจทองคำก่อนนะ`);
+                return;
+            }
+
+            // หาเส้นทางเดินจากตำแหน่งปัจจุบันไปยังด่านที่เลือก
+            const targetWpIdx = STAGE_TO_WAYPOINT_INDEX[stageId];
+            let nearestIdx = 0;
+            let minDist = Infinity;
+            BOARD_WAYPOINTS.forEach((wp, idx) => {
+                const d = currentAvatarPos.distanceTo(wp);
+                if (d < minDist) {
+                    minDist = d;
+                    nearestIdx = idx;
+                }
+            });
+
+            walkQueue = [];
+            if (nearestIdx <= targetWpIdx) {
+                for (let i = nearestIdx + 1; i <= targetWpIdx; i++) {
+                    walkQueue.push(BOARD_WAYPOINTS[i].clone());
+                }
+            } else {
+                for (let i = nearestIdx - 1; i >= targetWpIdx; i--) {
+                    walkQueue.push(BOARD_WAYPOINTS[i].clone());
+                }
+            }
+
+            setHudSpeech(`กำลังเดินทางไปยัง "${STAGES_DATA[stageId - 1].title}" เตรียมพร้อมอ่านและไขปริศนากันเลย!`);
+
+            if (walkQueue.length === 0) {
+                openMissionModal(stageId);
+            } else {
+                isAvatarWalking = true;
+                playerMesh.userData.targetStageId = stageId;
+            }
+        }
+
+        function playCurrentUnlockedStage() {
+            const nextStage = Math.min(gameState.unlockedStage, 8);
+            handleStageSelection(nextStage);
+        }
+
+        let stepSoundTimer = 0;
+        let clock = new THREE.Clock();
+
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+            const delta = clock.getDelta();
+            const elapsed = clock.getElapsedTime();
+
+            if (controls) controls.update();
+
+            // แอนิเมชันดอกบัวลอยน้ำเบาๆ
+            if (lotusGroup) {
+                lotusGroup.position.y = Math.sin(elapsed * 2) * 0.05;
+            }
+
+            // แอนิเมชันตัวละครเดินตามเส้นทาง
+            if (playerMesh) {
+                if (isAvatarWalking && walkQueue.length > 0) {
+                    const nextTarget = walkQueue[0];
+                    const dir = new THREE.Vector3().subVectors(nextTarget, currentAvatarPos);
+                    const dist = dir.length();
+
+                    if (dist < 0.18) {
+                        currentAvatarPos.copy(nextTarget);
+                        walkQueue.shift();
+                        if (walkQueue.length === 0) {
+                            isAvatarWalking = false;
+                            playerMesh.position.y = 0.65;
+                            const stageToOpen = playerMesh.userData.targetStageId;
+                            setTimeout(() => openMissionModal(stageToOpen), 220);
+                        }
+                    } else {
+                        dir.normalize();
+                        const speed = 8.5 * delta;
+                        currentAvatarPos.addScaledVector(dir, Math.min(speed, dist));
+                        playerMesh.position.x = currentAvatarPos.x;
+                        playerMesh.position.z = currentAvatarPos.z;
+                        // กระโดดดึ๋งๆ ตอนเดิน
+                        playerMesh.position.y = 0.65 + Math.abs(Math.sin(elapsed * 14)) * 0.35;
+                        playerMesh.lookAt(nextTarget.x, playerMesh.position.y, nextTarget.z);
+
+                        stepSoundTimer += delta;
+                        if (stepSoundTimer > 0.25) {
+                            stepSoundTimer = 0;
+                            AudioEngine.step();
+                        }
+                    }
+                } else {
+                    // ยืนหายใจเบาๆ และลูกศรด้านบนหมุน
+                    playerMesh.position.y = 0.65 + Math.sin(elapsed * 3) * 0.06;
+                    if (playerMesh.children[4]) {
+                        playerMesh.children[4].rotation.y += delta * 2;
+                    }
+                }
+            }
+
+            updateStagePinsScreenPosition();
+            if (renderer && scene && camera) {
+                renderer.render(scene, camera);
+            }
+        }
+
+        /**
+         * =====================================================================
+         * ส่วนที่ 7: การจัดการหน้าจอเริ่มเกม HUD และหน้าต่างภารกิจการอ่าน
+         * =====================================================================
+         */
+        function selectAvatar(type) {
+            AudioEngine.click();
+            gameState.avatar = type;
+            const boyBtn = document.getElementById('select-boy-btn');
+            const girlBtn = document.getElementById('select-girl-btn');
+
+            if (type === 'boy') {
+                boyBtn.className = 'avatar-choice-btn flex flex-col items-center p-3 rounded-2xl border-3 border-sky-500 bg-sky-100 shadow-md transition-all';
+                girlBtn.className = 'avatar-choice-btn flex flex-col items-center p-3 rounded-2xl border-2 border-slate-200 bg-white hover:bg-pink-50 transition-all';
+            } else {
+                girlBtn.className = 'avatar-choice-btn flex flex-col items-center p-3 rounded-2xl border-3 border-pink-500 bg-pink-100 shadow-md transition-all';
+                boyBtn.className = 'avatar-choice-btn flex flex-col items-center p-3 rounded-2xl border-2 border-slate-200 bg-white hover:bg-sky-50 transition-all';
+            }
+        }
+
+        function startGame() {
+            const nameInput = document.getElementById('player-name-input');
+            const errEl = document.getElementById('name-error-msg');
+            const nameVal = nameInput.value.trim();
+
+            if (!nameVal) {
+                errEl.classList.remove('hidden');
+                nameInput.focus();
+                AudioEngine.wrong();
+                return;
+            }
+
+            errEl.classList.add('hidden');
+            AudioEngine.keyFanfare();
+            gameState.playerName = nameVal;
+            saveGameState();
+
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-hud').classList.remove('hidden');
+            document.getElementById('hud-bottom-bar').classList.remove('hidden');
+
+            buildPlayerAvatar();
+            updateHudDisplay();
+            renderStagePinsDOM();
+        }
+
+        function toggleHowToModal(show) {
+            AudioEngine.click();
+            const modal = document.getElementById('howto-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function setHudSpeech(text) {
+            const el = document.getElementById('hud-mascot-speech');
+            if (el) el.textContent = text;
+        }
+
+        function updateHudDisplay() {
+            document.getElementById('hud-player-name').textContent = gameState.playerName || 'นักผจญภัย';
+            document.getElementById('hud-avatar-icon').textContent = gameState.avatar === 'girl' ? '👧' : '👦';
+
+            const keysCount = gameState.completedStages.length;
+            document.getElementById('hud-keys-count').textContent = `${toThaiNum(keysCount)}/๘`;
+
+            const totalScore = Object.values(gameState.stageScores).reduce((sum, s) => sum + s, 0);
+            document.getElementById('hud-score-count').textContent = `${toThaiNum(totalScore)} คะแนน`;
+
+            const certBtn = document.getElementById('hud-cert-btn');
+            const nextBtn = document.getElementById('quick-play-next-btn');
+            if (keysCount >= 8) {
+                certBtn.classList.remove('hidden');
+                nextBtn.textContent = '🏆 รับเกียรติบัตร';
+                nextBtn.onclick = openSummaryScreen;
+                setHudSpeech('สุดยอดมาก! เธอสะสมกุญแจทองคำครบ ๘ ดอกแล้ว กดปุ่มรับเกียรติบัตรได้เลย!');
+            } else {
+                certBtn.classList.add('hidden');
+                nextBtn.textContent = `ไปยังด่านที่ ${toThaiNum(gameState.unlockedStage)} ▶`;
+                nextBtn.onclick = playCurrentUnlockedStage;
+            }
+        }
+
+        function openMissionModal(stageId) {
+            const stage = STAGES_DATA.find(s => s.id === stageId);
+            if (!stage) return;
+
+            activeStageId = stageId;
+            currentAnswers = [null, null, null];
+
+            document.getElementById('mission-stage-badge').textContent = toThaiNum(stage.id);
+            document.getElementById('mission-title').textContent = stage.title;
+            document.getElementById('mission-subtitle').textContent = stage.subtitle;
+            document.getElementById('mission-illustration').innerHTML = stage.svgIcon;
+            document.getElementById('mission-passage').innerHTML = stage.passage;
+            document.getElementById('mission-extra-data').innerHTML = stage.extraHtml || '';
+
+            // รีเซ็ตกล่องคำใบ้ชาละวัน
+            document.getElementById('hint-status-tag').textContent = 'พร้อมช่วยเหลือ';
+            document.getElementById('hint-status-tag').className = 'bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded-full';
+            document.getElementById('chalawan-hint-text').textContent = '“อ่านบทอ่านและข้อมูลด้านบนอย่างตั้งใจ แล้วเลือกคำตอบที่ถูกต้องทั้ง ๓ ข้อนะจ๊ะ!”';
+
+            renderQuestionsList(stage);
+            updateMissionProgressText();
+
+            const modal = document.getElementById('mission-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('mission-scroll-body').scrollTop = 0;
+        }
+
+        function closeMissionModal() {
+            AudioEngine.click();
+            const modal = document.getElementById('mission-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            activeStageId = null;
+        }
+
+        function renderQuestionsList(stage) {
+            const container = document.getElementById('mission-questions-container');
+            container.innerHTML = '';
+
+            stage.questions.forEach((q, qIdx) => {
+                const skillInfo = READING_SKILLS[q.skill];
+                const qCard = document.createElement('div');
+                qCard.id = `question-card-${qIdx}`;
+                qCard.className = 'bg-white rounded-3xl border-2 border-slate-200 p-4 sm:p-5 shadow-sm transition-all';
+
+                let choicesHtml = '';
+                q.choices.forEach((choiceText, cIdx) => {
+                    choicesHtml += `
+                        <button type="button" id="choice-btn-${qIdx}-${cIdx}" onclick="selectChoice(${qIdx}, ${cIdx})"
+                            class="choice-opt w-full text-left p-3 sm:p-3.5 rounded-2xl border-2 border-slate-200 hover:border-amber-400 hover:bg-amber-50/60 transition-all flex items-center gap-3 text-sm sm:text-base font-medium text-slate-700">
+                            <span class="w-7 h-7 rounded-full border-2 border-slate-300 flex items-center justify-center text-xs font-bold shrink-0 bg-slate-50">
+                                ${['ก', 'ข', 'ค', 'ง'][cIdx]}
+                            </span>
+                            <span class="flex-1">${choiceText}</span>
+                        </button>
+                    `;
+                });
+
+                qCard.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <span class="font-display font-bold text-base sm:text-lg text-orange-600">
+                            ข้อที่ ${toThaiNum(qIdx + 1)}
+                        </span>
+                        <span class="text-xs font-semibold px-3 py-1 rounded-full ${skillInfo.lightBg}">
+                            ทักษะ: ${skillInfo.name}
+                        </span>
+                    </div>
+                    <p class="font-bold text-slate-800 text-sm sm:text-base mb-3 leading-relaxed">${q.text}</p>
+                    <div class="space-y-2">${choicesHtml}</div>
+                    <div id="q-feedback-${qIdx}" class="hidden mt-3 p-2.5 rounded-xl text-xs sm:text-sm font-medium"></div>
+                `;
+                container.appendChild(qCard);
+            });
+        }
+
+        function selectChoice(qIdx, cIdx) {
+            AudioEngine.click();
+            currentAnswers[qIdx] = cIdx;
+
+            // อัปเดตสไตล์ปุ่มตัวเลือก
+            for (let i = 0; i < 4; i++) {
+                const btn = document.getElementById(`choice-btn-${qIdx}-${i}`);
+                if (!btn) continue;
+                if (i === cIdx) {
+                    btn.className = 'choice-opt w-full text-left p-3 sm:p-3.5 rounded-2xl border-2 border-orange-500 bg-orange-100/80 transition-all flex items-center gap-3 text-sm sm:text-base font-bold text-orange-950 shadow-sm';
+                } else {
+                    btn.className = 'choice-opt w-full text-left p-3 sm:p-3.5 rounded-2xl border-2 border-slate-200 hover:border-amber-400 hover:bg-amber-50/60 transition-all flex items-center gap-3 text-sm sm:text-base font-medium text-slate-700';
+                }
+            }
+
+            // ซ่อนข้อความแจ้งเตือนเก่าของข้อนี้เมื่อเลือกใหม่
+            const fb = document.getElementById(`q-feedback-${qIdx}`);
+            if (fb) fb.classList.add('hidden');
+
+            updateMissionProgressText();
+        }
+
+        function updateMissionProgressText() {
+            const answeredCount = currentAnswers.filter(a => a !== null).length;
+            document.getElementById('mission-progress-text').textContent = `ตอบคำถามแล้ว ${toThaiNum(answeredCount)} / ๓ ข้อ`;
+        }
+
+        function evaluateMission() {
+            const stage = STAGES_DATA.find(s => s.id === activeStageId);
+            if (!stage) return;
+
+            // ตรวจสอบว่าตอบครบทั้ง 3 ข้อหรือยัง
+            const unansweredIdx = currentAnswers.findIndex(a => a === null);
+            if (unansweredIdx !== -1) {
+                AudioEngine.wrong();
+                document.getElementById('hint-status-tag').textContent = 'แจ้งเตือน';
+                document.getElementById('hint-status-tag').className = 'bg-amber-500 text-white text-[10px] px-2 py-0.5 rounded-full';
+                document.getElementById('chalawan-hint-text').textContent = `“เอ๊ะ! เธอยังไม่ได้เลือกคำตอบในข้อที่ ${toThaiNum(unansweredIdx + 1)} เลยนะ ลองอ่านและเลือกให้ครบทั้ง ๓ ข้อก่อนจ้ะ”`;
+                document.getElementById(`question-card-${unansweredIdx}`).scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+
+            let correctCount = 0;
+            let firstWrongQuestion = null;
+
+            stage.questions.forEach((q, qIdx) => {
+                const userChoice = currentAnswers[qIdx];
+                const isCorrect = userChoice === q.correctIndex;
+                const fb = document.getElementById(`q-feedback-${qIdx}`);
+                const selectedBtn = document.getElementById(`choice-btn-${qIdx}-${userChoice}`);
+
+                if (isCorrect) {
+                    correctCount++;
+                    selectedBtn.className = 'choice-opt w-full text-left p-3 sm:p-3.5 rounded-2xl border-2 border-emerald-500 bg-emerald-100 transition-all flex items-center gap-3 text-sm sm:text-base font-bold text-emerald-950';
+                    fb.className = 'mt-3 p-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
+                    fb.innerHTML = '✅ ถูกต้อง! ยอดเยี่ยมมาก นักอ่านคนเก่งมีหลักฐานชัดเจน';
+                } else {
+                    if (!firstWrongQuestion) firstWrongQuestion = { idx: qIdx + 1, hint: q.hint };
+                    selectedBtn.className = 'choice-opt w-full text-left p-3 sm:p-3.5 rounded-2xl border-2 border-rose-500 bg-rose-100 transition-all flex items-center gap-3 text-sm sm:text-base font-bold text-rose-950';
+                    fb.className = 'mt-3 p-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+                    fb.innerHTML = `💡 คำใบ้จากชาละวัน: ${q.hint}`;
+                }
+            });
+
+            // บันทึกคะแนนสูงสุดของด่านนี้และทักษะ
+            const prevBest = gameState.stageScores[stage.id] || 0;
+            if (correctCount > prevBest) {
+                gameState.stageScores[stage.id] = correctCount;
+            }
+
+            // คำนวณคะแนนแยกตามทักษะใหม่จากทุกด่านที่ทำ
+            recalculateSkillScores();
+
+            // เกณฑ์ผ่านภารกิจ: ตอบถูกอย่างน้อย 2 ใน 3 ข้อ
+            if (correctCount >= 2) {
+                AudioEngine.keyFanfare();
+                const isFirstTimePass = !gameState.completedStages.includes(stage.id);
+                if (isFirstTimePass) {
+                    gameState.completedStages.push(stage.id);
+                }
+                if (stage.id === gameState.unlockedStage && gameState.unlockedStage < 8) {
+                    gameState.unlockedStage = stage.id + 1;
+                }
+                saveGameState();
+                updateHudDisplay();
+                renderStagePinsDOM();
+
+                document.getElementById('hint-status-tag').textContent = 'สำเร็จ!';
+                document.getElementById('hint-status-tag').className = 'bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded-full';
+                document.getElementById('chalawan-hint-text').textContent = '“ยอดเยี่ยม! เธอได้รับกุญแจทองคำแล้ว เก่งสมกับเป็นนักอ่านเมืองพิจิตรจริงๆ!”';
+
+                showRewardModal(stage, correctCount, isFirstTimePass);
+            } else {
+                AudioEngine.wrong();
+                saveGameState();
+                updateHudDisplay();
+
+                const encourageQuotes = [
+                    "ลองกลับไปค้นหาคำสำคัญในบทอ่านอีกครั้งนะ",
+                    "นักอ่านที่ดีต้องมีหลักฐานสนับสนุนคำตอบ ลองทบทวนดูใหม่นะจ๊ะ"
+                ];
+                const quote = encourageQuotes[Math.floor(Math.random() * encourageQuotes.length)];
+
+                document.getElementById('hint-status-tag').textContent = 'คำใบ้ช่วยคิด';
+                document.getElementById('hint-status-tag').className = 'bg-rose-500 text-white text-[10px] px-2 py-0.5 rounded-full';
+                document.getElementById('chalawan-hint-text').textContent = `“ได้ ${toThaiNum(correctCount)}/๓ ข้อ ยังไม่ผ่านเกณฑ์ (ต้องถูกอย่างน้อย ๒ ข้อ) ${quote} — ข้อที่ ${toThaiNum(firstWrongQuestion.idx)}: ${firstWrongQuestion.hint}”`;
+                document.getElementById('chalawan-hint-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        function recalculateSkillScores() {
+            // รีเซ็ตและคำนวณตามสัดส่วนคะแนนของแต่ละด่าน (แต่ละด่านมี 3 ข้อ แบ่งเป็นทักษะ 1, 2, 3 อย่างละ 1 ข้อ)
+            const totals = { 1: 0, 2: 0, 3: 0 };
+            STAGES_DATA.forEach(st => {
+                const sc = gameState.stageScores[st.id] || 0;
+                if (sc >= 1) totals[1] += 1;
+                if (sc >= 2) totals[2] += 1;
+                if (sc >= 3) totals[3] += 1;
+            });
+            gameState.skillScores = totals;
+        }
+
+        function showRewardModal(stage, score, isNewKey) {
+            document.getElementById('reward-badge-icon').textContent = isNewKey ? '🔑' : '🌟';
+            document.getElementById('reward-title').textContent = isNewKey
+                ? 'ยอดเยี่ยม! ได้รับกุญแจทองคำ'
+                : 'ผ่านภารกิจอีกครั้ง!';
+            document.getElementById('reward-score-text').textContent = `ได้คะแนน ${toThaiNum(score)} / ๓ คะแนน`;
+
+            const totalKeys = gameState.completedStages.length;
+            if (totalKeys >= 8) {
+                document.getElementById('reward-desc').textContent = 'ยินดีด้วย! เธอสะสมกุญแจทองคำครบทั้ง ๘ ดอก และปลดล็อกเมืองพิจิตรสำเร็จแล้ว!';
+                document.getElementById('reward-continue-btn').textContent = '🏆 รับถ้วยรางวัลและเกียรติบัตร';
+            } else {
+                document.getElementById('reward-desc').textContent = isNewKey
+                    ? `เธอได้รับกุญแจทองคำดอกที่ ${toThaiNum(totalKeys)} และปลดล็อกด่านถัดไปเรียบร้อยแล้ว!`
+                    : `ยอดเยี่ยมมาก! ตอนนี้เธอสะสมกุญแจทองคำได้ ${toThaiNum(totalKeys)} จาก ๘ ดอกแล้ว`;
+                document.getElementById('reward-continue-btn').textContent = 'ผจญภัยด่านถัดไป 🚀';
+            }
+
+            const modal = document.getElementById('reward-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function handleRewardContinue() {
+            AudioEngine.click();
+            document.getElementById('reward-modal').classList.add('hidden');
+            document.getElementById('reward-modal').classList.remove('flex');
+            closeMissionModal();
+
+            if (gameState.completedStages.length >= 8) {
+                openSummaryScreen();
+            }
+        }
+
+        /**
+         * =====================================================================
+         * ส่วนที่ 8: หน้าสรุปผล เกียรติบัตร และพลุฉลองชัยชนะ
+         * =====================================================================
+         */
+        let fireworksInterval = null;
+
+        function openSummaryScreen() {
+            AudioEngine.victory();
+            const totalScore = Object.values(gameState.stageScores).reduce((sum, s) => sum + s, 0);
+            const keysCount = gameState.completedStages.length;
+
+            document.getElementById('sum-player-name').textContent = gameState.playerName;
+            document.getElementById('sum-keys').textContent = `${toThaiNum(keysCount)} / ๘ ดอก`;
+            document.getElementById('sum-total-score').textContent = `${toThaiNum(totalScore)} / ๒๔`;
+            document.getElementById('sum-missions').textContent = `${toThaiNum(keysCount)} ด่าน`;
+
+            // แถบคะแนนทักษะ 3 ด้าน
+            recalculateSkillScores();
+            const barsContainer = document.getElementById('skill-breakdown-bars');
+            barsContainer.innerHTML = '';
+            [1, 2, 3].forEach(skillId => {
+                const info = READING_SKILLS[skillId];
+                const sc = gameState.skillScores[skillId] || 0;
+                const pct = Math.round((sc / 8) * 100);
+                barsContainer.innerHTML += `
+                    <div>
+                        <div class="flex justify-between text-xs sm:text-sm font-bold text-slate-700 mb-1">
+                            <span>${toThaiNum(skillId)}. ${info.name}</span>
+                            <span>${toThaiNum(sc)} / ๘ คะแนน (${toThaiNum(pct)}%)</span>
+                        </div>
+                        <div class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden">
+                            <div class="h-full ${info.color} rounded-full transition-all duration-700" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // ข้อมูลบนเกียรติบัตร
+            document.getElementById('cert-player-name').textContent = gameState.playerName;
+            document.getElementById('cert-score').textContent = toThaiNum(totalScore);
+
+            const thaiMonths = [
+                'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+                'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+            ];
+            const now = new Date();
+            const day = toThaiNum(now.getDate());
+            const month = thaiMonths[now.getMonth()];
+            const year = toThaiNum(now.getFullYear() + 543);
+            document.getElementById('cert-date').textContent = `ให้ไว้ ณ วันที่ ${day} ${month} พ.ศ. ${year}`;
+
+            document.getElementById('summary-screen').classList.remove('hidden');
+            startFireworks();
+        }
+
+        function closeSummaryScreen() {
+            AudioEngine.click();
+            document.getElementById('summary-screen').classList.add('hidden');
+            stopFireworks();
+        }
+
+        function startFireworks() {
+            const canvas = document.getElementById('fireworks-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            let particles = [];
+            const colors = ['#facc15', '#f43f5e', '#38bdf8', '#4ade80', '#c084fc', '#fb923c'];
+
+            function spawnBurst() {
+                const cx = Math.random() * canvas.width * 0.8 + canvas.width * 0.1;
+                const cy = Math.random() * canvas.height * 0.45 + canvas.height * 0.1;
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                for (let i = 0; i < 36; i++) {
+                    const angle = (Math.PI * 2 * i) / 36;
+                    const speed = 2 + Math.random() * 4;
+                    particles.push({
+                        x: cx, y: cy,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        alpha: 1,
+                        color
+                    });
+                }
+            }
+
+            spawnBurst();
+            fireworksInterval = setInterval(spawnBurst, 950);
+
+            function renderFw() {
+                if (document.getElementById('summary-screen').classList.contains('hidden')) return;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.05;
+                    p.alpha -= 0.016;
+                    ctx.globalAlpha = Math.max(0, p.alpha);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                particles = particles.filter(p => p.alpha > 0);
+                requestAnimationFrame(renderFw);
+            }
+            renderFw();
+        }
+
+        function stopFireworks() {
+            if (fireworksInterval) {
+                clearInterval(fireworksInterval);
+                fireworksInterval = null;
+            }
+        }
+
+        /**
+         * =====================================================================
+         * ส่วนที่ 9: รีเซ็ตเกมใหม่ (Reset) และเริ่มต้นการทำงานเมื่อโหลดหน้าเว็บ
+         * =====================================================================
+         */
+        function openResetConfirm() {
+            AudioEngine.click();
+            const m = document.getElementById('reset-modal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function closeResetConfirm() {
+            AudioEngine.click();
+            const m = document.getElementById('reset-modal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        function confirmFullReset() {
+            AudioEngine.click();
+            localStorage.removeItem(STORAGE_KEY);
+            gameState = {
+                playerName: '',
+                avatar: 'boy',
+                unlockedStage: 1,
+                completedStages: [],
+                stageScores: {},
+                skillScores: { 1: 0, 2: 0, 3: 0 },
+                soundEnabled: gameState.soundEnabled
+            };
+            closeResetConfirm();
+            closeSummaryScreen();
+            closeMissionModal();
+
+            document.getElementById('player-name-input').value = '';
+            selectAvatar('boy');
+            document.getElementById('game-hud').classList.add('hidden');
+            document.getElementById('hud-bottom-bar').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            buildPlayerAvatar();
+            renderStagePinsDOM();
+        }
+
+        window.onload = function () {
+            loadGameState();
+
+            // ใส่ภาพมาสคอตชาละวันในจุดต่างๆ
+            const mascotSvg = getChalawanMascotSVG();
+            document.getElementById('start-mascot-svg').innerHTML = mascotSvg;
+            document.getElementById('hud-mascot-mini').innerHTML = mascotSvg;
+            document.getElementById('mission-mascot-svg').innerHTML = mascotSvg;
+
+            // หากเคยบันทึกชื่อไว้แล้ว ให้นำมาเติมในช่องชื่อเล่นอัตโนมัติ
+            if (gameState.playerName) {
+                document.getElementById('player-name-input').value = gameState.playerName;
+            }
+            selectAvatar(gameState.avatar || 'boy');
+            updateSoundButtonUI();
+
+            // เริ่มสร้างฉาก 3 มิติ
+            init3DWorld();
+            renderStagePinsDOM();
+            animateLoop();
+        };
+    </script>
+</body>
+</html>
